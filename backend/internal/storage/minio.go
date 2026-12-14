@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log"
 	"strings"
 
 	"github.com/minio/minio-go/v7"
@@ -57,8 +58,9 @@ func (s *MinIOStorage) EnsureBucket(ctx context.Context) error {
 		"Version": "2012-10-17",
 		"Statement": [
 			{
+				"Sid": "PublicRead",
 				"Effect": "Allow",
-				"Principal": {"AWS": ["*"]},
+				"Principal": "*",
 				"Action": ["s3:GetObject"],
 				"Resource": ["arn:aws:s3:::%s/*"]
 			}
@@ -66,7 +68,7 @@ func (s *MinIOStorage) EnsureBucket(ctx context.Context) error {
 	}`, s.bucket)
 
 	if err := s.client.SetBucketPolicy(ctx, s.bucket, policy); err != nil {
-		return fmt.Errorf("set public read policy on %s: %w", s.bucket, err)
+		log.Printf("warning: failed to set public read policy on bucket %s: %v", s.bucket, err)
 	}
 	return nil
 }

@@ -1,11 +1,11 @@
 # MinePro
 
-Aplikasi sosial media & jejaring profesional pekerja tambang (**Flutter** + **Go** + **PostgreSQL** + **Redis** + **MinIO**), dengan arsitektur yang siap diekspansi ke mode **MinePro Pro** (*self-hosted* di server perusahaan).
+Aplikasi sosial media & jejaring profesional pekerja tambang (**Flutter** + **Go** + **PostgreSQL** + **Redis** + **RustFS S3**), dengan arsitektur yang siap diekspansi ke mode **MinePro Pro** (*self-hosted* di server perusahaan).
 
 ## Struktur Repository
 
 - `backend/` — Backend REST API menggunakan Go (`gin`, `pgx/v5`, `minio-go/v7`, `go-redis/v9`, JWT) beserta auto-migration SQL di `backend/migrations/`.
-- `deploy/` — Konfigurasi Docker Compose (`postgres`, `redis`, `minio`, `api`) dan skrip `deploy.sh` untuk server uji coba.
+- `deploy/` — Konfigurasi Docker Compose (`postgres`, `redis`, `minio` / RustFS S3-compatible, `api`) dan skrip `deploy.sh` untuk server uji coba.
 - `mobile/` — Aplikasi Flutter (`MineProApp`) yang terhubung ke API backend.
 
 ## Deploy Backend ke Server Uji Coba (`192.168.100.127`) via Git + Docker
