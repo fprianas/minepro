@@ -1,0 +1,96 @@
+package server
+
+import (
+	"net/http"
+	"strings"
+
+	"github.com/fprianas/minepro/backend/internal/config"
+	"github.com/fprianas/minepro/backend/internal/handlers"
+	"github.com/fprianas/minepro/backend/internal/middleware"
+	"github.com/fprianas/minepro/backend/internal/storage"
+	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
+)
+
+// NewRouter builds the Gin engine with all MinePro MVP routes and middleware.
+func NewRouter(cfg *config.Config, db *pgxpool.Pool, rdb *redis.Client, st storage.ObjectStorage) *gin.Engine {
+	if cfg.Env == "production" {
+		gin.SetMode(gin.ReleaseMode)
+	}
+
+	r := gin.New()
+	r.Use(gin.Logger(), gin.Recovery(), corsMiddleware(cfg.CORSAllowOrigin))
+
+	healthHandler := handlers.NewHealthHandler(db, rdb, st)
+	authHandler := handlers.NewAuthHandler(db, cfg)
+	userHandler := handlers.NewUserHandler(db)
+	postHandler := handlers.NewPostHandler(db)
+	mediaHandler := handlers.NewMediaHandler(st, cfg)
+
+	r.GET("/health", healthHandler.Check)
+
+	v1 := r.Group("/api/v1")
+	{
+		authGroup := v1.Group("/auth")
+		{
+			authGroup.POST("/register", authHandler.Register)
+			authGroup.POST("/login", authHandler.Login)
+			authGroup.GET("/me", middleware.RequireAuth(cfg.JWTSecret), authHandler.Me)
+		}
+
+		users := v1.Group("/users")
+		{
+			users.GET("/search", middleware.OptionalAuth(cfg.JWTSecret), userHandler.SearchUsers)
+			users.PATCH("/me", middleware.RequireAuth(cfg.JWTSecret), userHandler.UpdateMe)
+			users.GET("/:username", middleware.OptionalAuth(cfg.JWTSecret), userHandler.GetByUsername)
+			users.POST("/:id/follow", middleware.RequireAuth(cfg.JWTSecret), userHandler.Follow)
+			users.DELETE("/:id/follow", middleware.RequireAuth(cfg.JWTSecret), userHandler.Unfollow)
+		}
+
+		posts := v1.Group("/posts")
+		{
+			posts.GET("", middleware.OptionalAuth(cfg.JWTSecret), postHandler.ListFeed)
+			posts.POST("", middleware.RequireAuth(cfg.JWTSecret), postHandler.CreatePost)
+			posts.GET("/:id", middleware.OptionalAuth(cfg.JWTSecret), postHandler.GetPost)
+			posts.DELETE("/:id", middleware.RequireAuth(cfg.JWTSecret), postHandler.DeletePost)
+			posts.POST("/:id/like", middleware.RequireAuth(cfg.JWTSecret), postHandler.LikePost)
+			posts.DELETE("/:id/like", middleware.RequireAuth(cfg.JWTSecret), postHandler.UnlikePost)
+			posts.POST("/:id/bookmark", middleware.RequireAuth(cfg.JWTSecret), postHandler.BookmarkPost)
+			posts.DELETE("/:id/bookmark", middleware.RequireAuth(cfg.JWTSecret), postHandler.UnbookmarkPost)
+			posts.GET("/:id/comments", postHandler.ListComments)
+			posts.POST("/:id/comments", middleware.RequireAuth(cfg.JWTSecret), postHandler.CreateComment)
+		}
+
+		v1.GET("/bookmarks", middleware.RequireAuth(cfg.JWTSecret), postHandler.ListBookmarks)
+		v1.POST("/media/upload", middleware.RequireAuth(cfg.JWTSecret), mediaHandler.Upload)
+	}
+
+	return r
+}
+
+func corsMiddleware(allowedOrigins string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		origin := strings.TrimSpace(c.GetHeader("Origin"))
+		if allowedOrigins == "*" {
+			c.Header("Access-Control-Allow-Origin", "*")
+		} else if origin != "" {
+			for _, candidate := range strings.Split(allowedOrigins, ",") {
+				if strings.TrimSpace(candidate) == origin {
+					c.Header("Access-Control-Allow-Origin", origin)
+					c.Header("Vary", "Origin")
+					break
+				}
+			}
+		}
+
+		c.Header("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS")
+		c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept")
+
+		if c.Request.Method == http.MethodOptions {
+			c.AbortWithStatus(http.StatusNoContent)
+			return
+		}
+		c.Next()
+	}
+}

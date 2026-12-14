@@ -1,0 +1,16 @@
+# Environment files
+.env
+deploy/.env
+
+# OS & editor files
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# Go build artifacts
+backend/bin/
+*.exe
+
+# Flutter / Android Studio artifacts (additional ignores live in mobile/.gitignore)
+*.iml

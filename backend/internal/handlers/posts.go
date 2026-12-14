@@ -1,0 +1,549 @@
+package handlers
+
+import (
+	"context"
+	"net/http"
+	"strings"
+
+	"github.com/fprianas/minepro/backend/internal/middleware"
+	"github.com/fprianas/minepro/backend/internal/models"
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+var validPostCategories = map[string]bool{
+	"general":         true,
+	"safety_k3":       true,
+	"heavy_equipment": true,
+	"mining_ops":      true,
+	"career":          true,
+}
+
+// PostHandler handles feed, posts, likes, bookmarks, and comments.
+type PostHandler struct {
+	db *pgxpool.Pool
+}
+
+// NewPostHandler constructs a PostHandler.
+func NewPostHandler(db *pgxpool.Pool) *PostHandler {
+	return &PostHandler{db: db}
+}
+
+type createPostRequest struct {
+	Category    string   `json:"category"`
+	Content     string   `json:"content"`
+	MediaURLs   []string `json:"media_urls"`
+	LocationTag string   `json:"location_tag"`
+}
+
+type createCommentRequest struct {
+	Content string `json:"content"`
+}
+
+// ListFeed returns paginated posts filtered by feed mode, category, author, or search query.
+func (h *PostHandler) ListFeed(c *gin.Context) {
+	feed := strings.ToLower(strings.TrimSpace(c.DefaultQuery("feed", "all")))
+	category := strings.ToLower(strings.TrimSpace(c.Query("category")))
+	author := strings.ToLower(strings.TrimSpace(c.Query("author")))
+	q := strings.TrimSpace(c.Query("q"))
+	limit, offset := parsePagination(c, 20, 50)
+
+	viewerID, hasViewer := middleware.CurrentUserID(c)
+	if feed == "following" && !hasViewer {
+		respondError(c, http.StatusUnauthorized, "login required for following feed")
+		return
+	}
+	if category != "" && !validPostCategories[category] {
+		respondError(c, http.StatusBadRequest, "invalid category")
+		return
+	}
+
+	var viewerArg any
+	if hasViewer {
+		viewerArg = viewerID
+	}
+
+	pattern := "%" + q + "%"
+	rows, err := h.db.Query(c.Request.Context(), `
+		SELECT p.id, p.category, p.content, p.media_urls, p.location_tag,
+		       p.likes_count, p.comments_count, p.created_at, p.updated_at,
+		       u.id, u.username, u.full_name, u.avatar_url, u.job_title, u.company_name, u.site_location, u.is_verified,
+		       COALESCE((SELECT TRUE FROM post_likes WHERE post_id = p.id AND user_id = $1), FALSE) AS is_liked,
+		       COALESCE((SELECT TRUE FROM post_bookmarks WHERE post_id = p.id AND user_id = $1), FALSE) AS is_bookmarked
+		FROM posts p
+		JOIN users u ON u.id = p.author_id
+		WHERE ($2 <> 'following' OR p.author_id = $1 OR EXISTS (
+		          SELECT 1 FROM follows f WHERE f.follower_id = $1 AND f.following_id = p.author_id
+		      ))
+		  AND ($3 = '' OR p.category = $3)
+		  AND ($4 = '' OR u.username = $4)
+		  AND ($5 = '%%' OR p.content ILIKE $5 OR p.location_tag ILIKE $5 OR u.full_name ILIKE $5)
+		ORDER BY p.created_at DESC
+		LIMIT $6 OFFSET $7
+	`, viewerArg, feed, category, author, pattern, limit, offset)
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+	defer rows.Close()
+
+	posts, err := scanPosts(rows)
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"posts": posts, "limit": limit, "offset": offset})
+}
+
+// CreatePost creates a new social media post.
+func (h *PostHandler) CreatePost(c *gin.Context) {
+	uid, ok := middleware.CurrentUserID(c)
+	if !ok {
+		respondError(c, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	var req createPostRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondError(c, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	category := strings.ToLower(strings.TrimSpace(req.Category))
+	if category == "" {
+		category = "general"
+	}
+	if !validPostCategories[category] {
+		respondError(c, http.StatusBadRequest, "category must be one of: general, safety_k3, heavy_equipment, mining_ops, career")
+		return
+	}
+
+	req.Content = strings.TrimSpace(req.Content)
+	req.LocationTag = strings.TrimSpace(req.LocationTag)
+	req.MediaURLs = nonNilSlice(req.MediaURLs)
+	if req.Content == "" && len(req.MediaURLs) == 0 {
+		respondError(c, http.StatusBadRequest, "content or media_urls is required")
+		return
+	}
+
+	var postID uuid.UUID
+	err := h.db.QueryRow(c.Request.Context(), `
+		INSERT INTO posts (author_id, category, content, media_urls, location_tag)
+		VALUES ($1, $2, $3, $4, $5)
+		RETURNING id
+	`, uid, category, req.Content, req.MediaURLs, req.LocationTag).Scan(&postID)
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+
+	post, err := h.fetchPostByID(c.Request.Context(), postID, &uid)
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusCreated, gin.H{"post": post})
+}
+
+// GetPost fetches a single post by ID.
+func (h *PostHandler) GetPost(c *gin.Context) {
+	postID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		respondError(c, http.StatusBadRequest, "invalid post id")
+		return
+	}
+
+	var viewerPtr *uuid.UUID
+	if uid, ok := middleware.CurrentUserID(c); ok {
+		viewerPtr = &uid
+	}
+
+	post, err := h.fetchPostByID(c.Request.Context(), postID, viewerPtr)
+	if err != nil {
+		if isNotFound(err) {
+			respondError(c, http.StatusNotFound, "post not found")
+			return
+		}
+		serverError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"post": post})
+}
+
+// DeletePost removes a post owned by the authenticated user.
+func (h *PostHandler) DeletePost(c *gin.Context) {
+	uid, ok := middleware.CurrentUserID(c)
+	if !ok {
+		respondError(c, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	postID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		respondError(c, http.StatusBadRequest, "invalid post id")
+		return
+	}
+
+	var authorID uuid.UUID
+	err = h.db.QueryRow(c.Request.Context(), `SELECT author_id FROM posts WHERE id = $1`, postID).Scan(&authorID)
+	if err != nil {
+		if isNotFound(err) {
+			respondError(c, http.StatusNotFound, "post not found")
+			return
+		}
+		serverError(c, err)
+		return
+	}
+	if authorID != uid {
+		respondError(c, http.StatusForbidden, "you can only delete your own post")
+		return
+	}
+
+	if _, err := h.db.Exec(c.Request.Context(), `DELETE FROM posts WHERE id = $1`, postID); err != nil {
+		serverError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"deleted": true})
+}
+
+// LikePost records a like and atomically increments likes_count.
+func (h *PostHandler) LikePost(c *gin.Context) {
+	uid, ok := middleware.CurrentUserID(c)
+	if !ok {
+		respondError(c, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	postID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		respondError(c, http.StatusBadRequest, "invalid post id")
+		return
+	}
+
+	var likesCount int
+	err = h.db.QueryRow(c.Request.Context(), `
+		WITH inserted AS (
+			INSERT INTO post_likes (post_id, user_id)
+			VALUES ($1, $2)
+			ON CONFLICT DO NOTHING
+			RETURNING post_id
+		)
+		UPDATE posts
+		SET likes_count = likes_count + (SELECT COUNT(*) FROM inserted)
+		WHERE id = $1
+		RETURNING likes_count
+	`, postID, uid).Scan(&likesCount)
+	if err != nil {
+		if isForeignKeyViolation(err) || isNotFound(err) {
+			respondError(c, http.StatusNotFound, "post not found")
+			return
+		}
+		serverError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"liked": true, "likes_count": likesCount})
+}
+
+// UnlikePost removes a like and atomically decrements likes_count.
+func (h *PostHandler) UnlikePost(c *gin.Context) {
+	uid, ok := middleware.CurrentUserID(c)
+	if !ok {
+		respondError(c, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	postID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		respondError(c, http.StatusBadRequest, "invalid post id")
+		return
+	}
+
+	var likesCount int
+	err = h.db.QueryRow(c.Request.Context(), `
+		WITH deleted AS (
+			DELETE FROM post_likes
+			WHERE post_id = $1 AND user_id = $2
+			RETURNING post_id
+		)
+		UPDATE posts
+		SET likes_count = GREATEST(0, likes_count - (SELECT COUNT(*) FROM deleted))
+		WHERE id = $1
+		RETURNING likes_count
+	`, postID, uid).Scan(&likesCount)
+	if err != nil {
+		if isNotFound(err) {
+			respondError(c, http.StatusNotFound, "post not found")
+			return
+		}
+		serverError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"liked": false, "likes_count": likesCount})
+}
+
+// BookmarkPost saves a post for the authenticated user.
+func (h *PostHandler) BookmarkPost(c *gin.Context) {
+	uid, ok := middleware.CurrentUserID(c)
+	if !ok {
+		respondError(c, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	postID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		respondError(c, http.StatusBadRequest, "invalid post id")
+		return
+	}
+
+	_, err = h.db.Exec(c.Request.Context(), `
+		INSERT INTO post_bookmarks (post_id, user_id)
+		VALUES ($1, $2)
+		ON CONFLICT DO NOTHING
+	`, postID, uid)
+	if err != nil {
+		if isForeignKeyViolation(err) {
+			respondError(c, http.StatusNotFound, "post not found")
+			return
+		}
+		serverError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"bookmarked": true})
+}
+
+// UnbookmarkPost removes a saved post.
+func (h *PostHandler) UnbookmarkPost(c *gin.Context) {
+	uid, ok := middleware.CurrentUserID(c)
+	if !ok {
+		respondError(c, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	postID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		respondError(c, http.StatusBadRequest, "invalid post id")
+		return
+	}
+
+	if _, err := h.db.Exec(c.Request.Context(),
+		`DELETE FROM post_bookmarks WHERE post_id = $1 AND user_id = $2`, postID, uid,
+	); err != nil {
+		serverError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"bookmarked": false})
+}
+
+// ListBookmarks returns posts bookmarked by the authenticated user.
+func (h *PostHandler) ListBookmarks(c *gin.Context) {
+	uid, ok := middleware.CurrentUserID(c)
+	if !ok {
+		respondError(c, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	limit, offset := parsePagination(c, 20, 50)
+
+	rows, err := h.db.Query(c.Request.Context(), `
+		SELECT p.id, p.category, p.content, p.media_urls, p.location_tag,
+		       p.likes_count, p.comments_count, p.created_at, p.updated_at,
+		       u.id, u.username, u.full_name, u.avatar_url, u.job_title, u.company_name, u.site_location, u.is_verified,
+		       COALESCE((SELECT TRUE FROM post_likes WHERE post_id = p.id AND user_id = $1), FALSE) AS is_liked,
+		       TRUE AS is_bookmarked
+		FROM post_bookmarks b
+		JOIN posts p ON p.id = b.post_id
+		JOIN users u ON u.id = p.author_id
+		WHERE b.user_id = $1
+		ORDER BY b.created_at DESC
+		LIMIT $2 OFFSET $3
+	`, uid, limit, offset)
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+	defer rows.Close()
+
+	posts, err := scanPosts(rows)
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"posts": posts, "limit": limit, "offset": offset})
+}
+
+// ListComments returns paginated comments for a post.
+func (h *PostHandler) ListComments(c *gin.Context) {
+	postID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		respondError(c, http.StatusBadRequest, "invalid post id")
+		return
+	}
+	limit, offset := parsePagination(c, 30, 100)
+
+	rows, err := h.db.Query(c.Request.Context(), `
+		SELECT cm.id, cm.post_id, cm.content, cm.created_at,
+		       u.id, u.username, u.full_name, u.avatar_url, u.job_title, u.company_name, u.site_location, u.is_verified
+		FROM comments cm
+		JOIN users u ON u.id = cm.author_id
+		WHERE cm.post_id = $1
+		ORDER BY cm.created_at ASC
+		LIMIT $2 OFFSET $3
+	`, postID, limit, offset)
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+	defer rows.Close()
+
+	comments := make([]models.Comment, 0)
+	for rows.Next() {
+		var cm models.Comment
+		if err := rows.Scan(
+			&cm.ID, &cm.PostID, &cm.Content, &cm.CreatedAt,
+			&cm.Author.ID, &cm.Author.Username, &cm.Author.FullName, &cm.Author.AvatarURL,
+			&cm.Author.JobTitle, &cm.Author.CompanyName, &cm.Author.SiteLocation, &cm.Author.IsVerified,
+		); err != nil {
+			serverError(c, err)
+			return
+		}
+		comments = append(comments, cm)
+	}
+	if err := rows.Err(); err != nil {
+		serverError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"comments": comments, "limit": limit, "offset": offset})
+}
+
+// CreateComment adds a comment to a post and increments comments_count atomically.
+func (h *PostHandler) CreateComment(c *gin.Context) {
+	uid, ok := middleware.CurrentUserID(c)
+	if !ok {
+		respondError(c, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	postID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		respondError(c, http.StatusBadRequest, "invalid post id")
+		return
+	}
+
+	var req createCommentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondError(c, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	req.Content = strings.TrimSpace(req.Content)
+	if req.Content == "" {
+		respondError(c, http.StatusBadRequest, "content is required")
+		return
+	}
+
+	tx, err := h.db.Begin(c.Request.Context())
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+	defer tx.Rollback(c.Request.Context())
+
+	var commentID uuid.UUID
+	err = tx.QueryRow(c.Request.Context(), `
+		INSERT INTO comments (post_id, author_id, content)
+		VALUES ($1, $2, $3)
+		RETURNING id
+	`, postID, uid, req.Content).Scan(&commentID)
+	if err != nil {
+		if isForeignKeyViolation(err) {
+			respondError(c, http.StatusNotFound, "post not found")
+			return
+		}
+		serverError(c, err)
+		return
+	}
+
+	if _, err := tx.Exec(c.Request.Context(), `
+		UPDATE posts SET comments_count = comments_count + 1 WHERE id = $1
+	`, postID); err != nil {
+		serverError(c, err)
+		return
+	}
+
+	if err := tx.Commit(c.Request.Context()); err != nil {
+		serverError(c, err)
+		return
+	}
+
+	var cm models.Comment
+	err = h.db.QueryRow(c.Request.Context(), `
+		SELECT cm.id, cm.post_id, cm.content, cm.created_at,
+		       u.id, u.username, u.full_name, u.avatar_url, u.job_title, u.company_name, u.site_location, u.is_verified
+		FROM comments cm
+		JOIN users u ON u.id = cm.author_id
+		WHERE cm.id = $1
+	`, commentID).Scan(
+		&cm.ID, &cm.PostID, &cm.Content, &cm.CreatedAt,
+		&cm.Author.ID, &cm.Author.Username, &cm.Author.FullName, &cm.Author.AvatarURL,
+		&cm.Author.JobTitle, &cm.Author.CompanyName, &cm.Author.SiteLocation, &cm.Author.IsVerified,
+	)
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusCreated, gin.H{"comment": cm})
+}
+
+func (h *PostHandler) fetchPostByID(ctx context.Context, postID uuid.UUID, viewerID *uuid.UUID) (models.Post, error) {
+	var viewerArg any
+	if viewerID != nil {
+		viewerArg = *viewerID
+	}
+
+	var p models.Post
+	err := h.db.QueryRow(ctx, `
+		SELECT p.id, p.category, p.content, p.media_urls, p.location_tag,
+		       p.likes_count, p.comments_count, p.created_at, p.updated_at,
+		       u.id, u.username, u.full_name, u.avatar_url, u.job_title, u.company_name, u.site_location, u.is_verified,
+		       COALESCE((SELECT TRUE FROM post_likes WHERE post_id = p.id AND user_id = $2), FALSE) AS is_liked,
+		       COALESCE((SELECT TRUE FROM post_bookmarks WHERE post_id = p.id AND user_id = $2), FALSE) AS is_bookmarked
+		FROM posts p
+		JOIN users u ON u.id = p.author_id
+		WHERE p.id = $1
+	`, postID, viewerArg).Scan(
+		&p.ID, &p.Category, &p.Content, &p.MediaURLs, &p.LocationTag,
+		&p.LikesCount, &p.CommentsCount, &p.CreatedAt, &p.UpdatedAt,
+		&p.Author.ID, &p.Author.Username, &p.Author.FullName, &p.Author.AvatarURL,
+		&p.Author.JobTitle, &p.Author.CompanyName, &p.Author.SiteLocation, &p.Author.IsVerified,
+		&p.IsLiked, &p.IsBookmarked,
+	)
+	p.MediaURLs = nonNilSlice(p.MediaURLs)
+	return p, err
+}
+
+func scanPosts(rows pgx.Rows) ([]models.Post, error) {
+	posts := make([]models.Post, 0)
+	for rows.Next() {
+		var p models.Post
+		if err := rows.Scan(
+			&p.ID, &p.Category, &p.Content, &p.MediaURLs, &p.LocationTag,
+			&p.LikesCount, &p.CommentsCount, &p.CreatedAt, &p.UpdatedAt,
+			&p.Author.ID, &p.Author.Username, &p.Author.FullName, &p.Author.AvatarURL,
+			&p.Author.JobTitle, &p.Author.CompanyName, &p.Author.SiteLocation, &p.Author.IsVerified,
+			&p.IsLiked, &p.IsBookmarked,
+		); err != nil {
+			return nil, err
+		}
+		p.MediaURLs = nonNilSlice(p.MediaURLs)
+		posts = append(posts, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return posts, nil
+}

@@ -1,0 +1,61 @@
+# MinePro
+
+Aplikasi sosial media & jejaring profesional pekerja tambang (**Flutter** + **Go** + **PostgreSQL** + **Redis** + **MinIO**), dengan arsitektur yang siap diekspansi ke mode **MinePro Pro** (*self-hosted* di server perusahaan).
+
+## Struktur Repository
+
+- `backend/` — Backend REST API menggunakan Go (`gin`, `pgx/v5`, `minio-go/v7`, `go-redis/v9`, JWT) beserta auto-migration SQL di `backend/migrations/`.
+- `deploy/` — Konfigurasi Docker Compose (`postgres`, `redis`, `minio`, `api`) dan skrip `deploy.sh` untuk server uji coba.
+- `mobile/` — Aplikasi Flutter (`MineProApp`) yang terhubung ke API backend.
+
+## Deploy Backend ke Server Uji Coba (`192.168.100.127`) via Git + Docker
+
+1. Di workstation ini, push kode ke GitHub (`https://github.com/fprianas/minepro.git`).
+2. Di server Ubuntu (`192.168.100.127`):
+   ```bash
+   git clone https://github.com/fprianas/minepro.git
+   cd minepro/deploy
+   cp .env.example .env
+   # Edit .env (wajib ganti JWT_SECRET, POSTGRES_PASSWORD, MINIO_SECRET_KEY)
+   nano .env
+   docker compose up -d --build
+   ```
+3. Untuk update selanjutnya di server:
+   ```bash
+   ./deploy/deploy.sh
+   ```
+4. Cek health endpoint:
+   ```bash
+   curl http://192.168.100.127:8080/health
+   ```
+
+## Endpoint API Utama (`/api/v1`)
+
+- `GET /health` — Status API, PostgreSQL, Redis, dan MinIO.
+- `POST /api/v1/auth/register` — Registrasi akun pekerja tambang.
+- `POST /api/v1/auth/login` — Login via email/username + password.
+- `GET /api/v1/auth/me` — Profil pengguna aktif (Bearer JWT).
+- `GET /api/v1/users/search?q=...` — Cari pekerja berdasarkan nama, jabatan, perusahaan, atau site.
+- `GET /api/v1/users/:username` — Profil publik pekerja.
+- `PATCH /api/v1/users/me` — Update profil tambang & sertifikasi.
+- `POST|DELETE /api/v1/users/:id/follow` — Follow / unfollow pekerja.
+- `POST /api/v1/media/upload` — Upload foto (`jpg/jpeg/png/webp`) ke MinIO.
+- `GET /api/v1/posts` — Feed (`feed=all|following`, `category`, `author`, `q`, `limit`, `offset`).
+- `POST /api/v1/posts` — Buat postingan baru.
+- `GET|DELETE /api/v1/posts/:id` — Detail / hapus postingan.
+- `POST|DELETE /api/v1/posts/:id/like` — Like / unlike postingan.
+- `POST|DELETE /api/v1/posts/:id/bookmark` & `GET /api/v1/bookmarks` — Simpan postingan.
+- `GET|POST /api/v1/posts/:id/comments` — Daftar & tambah komentar.
+
+## Menjalankan Aplikasi Flutter (`mobile/`)
+
+```bash
+cd mobile
+flutter pub get
+flutter run
+```
+
+Secara default `ApiConfig.baseUrl` mengarah ke `http://192.168.100.127:8080/api/v1`. Untuk menggantinya saat run/build:
+```bash
+flutter run --dart-define=API_BASE_URL=http://IP_ATAU_DOMAIN:8080/api/v1
+```
