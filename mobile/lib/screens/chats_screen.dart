@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:minepro_app/models/models.dart';
 import 'package:minepro_app/screens/chat_room_screen.dart';
@@ -12,6 +13,7 @@ class ChatsScreen extends StatefulWidget {
   final ApiClient api;
   final ChatSocketService socket;
   final UserProfile currentUser;
+  final ValueListenable<int>? refreshSignal;
   final VoidCallback? onOpenFriendsTab;
   final void Function(int totalUnread)? onUnreadChanged;
 
@@ -20,6 +22,7 @@ class ChatsScreen extends StatefulWidget {
     required this.api,
     required this.socket,
     required this.currentUser,
+    this.refreshSignal,
     this.onOpenFriendsTab,
     this.onUnreadChanged,
   });
@@ -38,6 +41,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
   void initState() {
     super.initState();
     _threadsFuture = _loadThreads();
+    widget.refreshSignal?.addListener(_reload);
     _wsSub = widget.socket.events.listen((event) {
       final type = event['type'];
       if (type == 'new_message' || type == 'messages_read') {
@@ -48,6 +52,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
 
   @override
   void dispose() {
+    widget.refreshSignal?.removeListener(_reload);
     _wsSub?.cancel();
     _searchController.dispose();
     super.dispose();

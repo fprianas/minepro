@@ -437,6 +437,29 @@ class ApiClient {
     return PostItem.fromJson(data['post'] as Map<String, dynamic>);
   }
 
+  Future<PostItem> updatePost({
+    required String postId,
+    required String category,
+    required String content,
+    required String visibility,
+    required List<String> mediaUrls,
+    required String locationTag,
+  }) async {
+    final res = await http.patch(
+      Uri.parse('${ApiConfig.baseUrl}/posts/$postId'),
+      headers: _headers(),
+      body: jsonEncode({
+        'category': category,
+        'visibility': visibility,
+        'content': content,
+        'media_urls': mediaUrls,
+        'location_tag': locationTag,
+      }),
+    );
+    final data = _decodeResponse(res);
+    return PostItem.fromJson(data['post'] as Map<String, dynamic>);
+  }
+
   Future<void> deletePost(String postId) async {
     final res = await http.delete(
       Uri.parse('${ApiConfig.baseUrl}/posts/$postId'),

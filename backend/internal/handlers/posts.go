@@ -46,6 +46,14 @@ type createPostRequest struct {
 	LocationTag string   `json:"location_tag"`
 }
 
+type updatePostRequest struct {
+	Category    *string   `json:"category"`
+	Visibility  *string   `json:"visibility"`
+	Content     *string   `json:"content"`
+	MediaURLs   *[]string `json:"media_urls"`
+	LocationTag *string   `json:"location_tag"`
+}
+
 type createCommentRequest struct {
 	Content string `json:"content"`
 }
@@ -208,6 +216,102 @@ func (h *PostHandler) GetPost(c *gin.Context) {
 	}
 
 	post, err := h.fetchPostByID(c.Request.Context(), postID, viewerPtr)
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"post": post})
+}
+
+// UpdatePost edits a post owned by the authenticated user.
+func (h *PostHandler) UpdatePost(c *gin.Context) {
+	uid, ok := middleware.CurrentUserID(c)
+	if !ok {
+		respondError(c, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	postID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		respondError(c, http.StatusBadRequest, "invalid post id")
+		return
+	}
+
+	var req updatePostRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondError(c, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	var authorID uuid.UUID
+	var category, visibility, content, locationTag string
+	var mediaURLs []string
+	err = h.db.QueryRow(c.Request.Context(), `
+		SELECT author_id, category, visibility, content, media_urls, location_tag
+		FROM posts
+		WHERE id = $1
+	`, postID).Scan(&authorID, &category, &visibility, &content, &mediaURLs, &locationTag)
+	if err != nil {
+		if isNotFound(err) {
+			respondError(c, http.StatusNotFound, "post not found")
+			return
+		}
+		serverError(c, err)
+		return
+	}
+	if authorID != uid {
+		respondError(c, http.StatusForbidden, "you can only edit your own post")
+		return
+	}
+
+	if req.Category != nil {
+		cat := strings.ToLower(strings.TrimSpace(*req.Category))
+		if !validPostCategories[cat] {
+			respondError(c, http.StatusBadRequest, "category must be one of: general, safety_k3, heavy_equipment, mining_ops, career")
+			return
+		}
+		category = cat
+	}
+	if req.Visibility != nil {
+		vis := strings.ToLower(strings.TrimSpace(*req.Visibility))
+		if !validVisibilities[vis] {
+			respondError(c, http.StatusBadRequest, "visibility must be 'friends' or 'public'")
+			return
+		}
+		visibility = vis
+	}
+	if req.Content != nil {
+		content = strings.TrimSpace(*req.Content)
+	}
+	if req.LocationTag != nil {
+		locationTag = strings.TrimSpace(*req.LocationTag)
+	}
+	if req.MediaURLs != nil {
+		mediaURLs = nonNilSlice(*req.MediaURLs)
+	} else {
+		mediaURLs = nonNilSlice(mediaURLs)
+	}
+
+	if content == "" && len(mediaURLs) == 0 {
+		respondError(c, http.StatusBadRequest, "content or media_urls is required")
+		return
+	}
+
+	if _, err := h.db.Exec(c.Request.Context(), `
+		UPDATE posts
+		SET category = $2,
+		    visibility = $3,
+		    content = $4,
+		    media_urls = $5,
+		    location_tag = $6,
+		    updated_at = NOW()
+		WHERE id = $1
+	`, postID, category, visibility, content, mediaURLs, locationTag); err != nil {
+		serverError(c, err)
+		return
+	}
+
+	post, err := h.fetchPostByID(c.Request.Context(), postID, &uid)
 	if err != nil {
 		serverError(c, err)
 		return

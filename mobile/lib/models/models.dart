@@ -176,6 +176,9 @@ class PostItem {
   final bool isLiked;
   final bool isBookmarked;
   final DateTime createdAt;
+  final DateTime updatedAt;
+
+  bool get isEdited => updatedAt.difference(createdAt).inSeconds >= 2;
 
   const PostItem({
     required this.id,
@@ -190,9 +193,13 @@ class PostItem {
     required this.isLiked,
     required this.isBookmarked,
     required this.createdAt,
+    required this.updatedAt,
   });
 
   factory PostItem.fromJson(Map<String, dynamic> json) {
+    final createdAt =
+        DateTime.tryParse((json['created_at'] ?? '').toString()) ??
+            DateTime.now();
     return PostItem(
       id: (json['id'] ?? '').toString(),
       author: PostAuthor.fromJson(
@@ -209,8 +216,9 @@ class PostItem {
       commentsCount: (json['comments_count'] as num?)?.toInt() ?? 0,
       isLiked: json['is_liked'] == true,
       isBookmarked: json['is_bookmarked'] == true,
-      createdAt: DateTime.tryParse((json['created_at'] ?? '').toString()) ??
-          DateTime.now(),
+      createdAt: createdAt,
+      updatedAt: DateTime.tryParse((json['updated_at'] ?? '').toString()) ??
+          createdAt,
     );
   }
 }

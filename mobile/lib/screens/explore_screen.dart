@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:minepro_app/models/models.dart';
 import 'package:minepro_app/screens/chat_room_screen.dart';
@@ -11,12 +12,16 @@ class ExploreScreen extends StatefulWidget {
   final ApiClient api;
   final UserProfile currentUser;
   final ChatSocketService? chatSocket;
+  final ValueListenable<int>? refreshSignal;
+  final VoidCallback? onFriendshipsChanged;
 
   const ExploreScreen({
     super.key,
     required this.api,
     required this.currentUser,
     this.chatSocket,
+    this.refreshSignal,
+    this.onFriendshipsChanged,
   });
 
   @override
@@ -37,15 +42,18 @@ class _ExploreScreenState extends State<ExploreScreen> {
   void initState() {
     super.initState();
     _reloadAll();
+    widget.refreshSignal?.addListener(_reloadAll);
   }
 
   @override
   void dispose() {
+    widget.refreshSignal?.removeListener(_reloadAll);
     _searchController.dispose();
     super.dispose();
   }
 
   void _reloadAll() {
+    if (!mounted) return;
     final q = _searchController.text.trim();
     setState(() {
       _usersFuture = q.isEmpty
@@ -359,6 +367,32 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
+  Future<void> _confirmAndRemoveFriend(UserProfile u) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Pertemanan?'),
+        content: Text(
+          'Anda dan ${u.fullName} tidak lagi bisa saling chat langsung atau melihat feed khusus teman.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus Teman'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await widget.api.removeFriend(u.id);
+    _reloadAll();
+    widget.onFriendshipsChanged?.call();
+  }
+
   Widget _buildFriendAction(UserProfile u) {
     if (u.id == widget.currentUser.id) {
       return const SizedBox.shrink();
@@ -368,8 +402,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            IconButton(
-              tooltip: 'Chat',
+            FilledButton.icon(
               onPressed: () {
                 Navigator.of(context).push(
                   MaterialPageRoute<void>(
@@ -382,17 +415,25 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   ),
                 );
               },
-              icon: const Icon(
-                Icons.chat_rounded,
-                color: MineProColors.brandGold,
-              ),
+              icon: const Icon(Icons.chat_rounded, size: 17),
+              label: const Text('Chat'),
             ),
-            OutlinedButton(
-              onPressed: () async {
-                await widget.api.removeFriend(u.id);
-                _reloadAll();
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.more_vert_rounded),
+              onSelected: (val) {
+                if (val == 'profile') _openProfile(u.username);
+                if (val == 'remove') _confirmAndRemoveFriend(u);
               },
-              child: const Text('Teman'),
+              itemBuilder: (_) => const [
+                PopupMenuItem(
+                  value: 'profile',
+                  child: Text('Lihat Profil'),
+                ),
+                PopupMenuItem(
+                  value: 'remove',
+                  child: Text('Hapus Teman'),
+                ),
+              ],
             ),
           ],
         );
@@ -401,6 +442,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
           onPressed: () async {
             await widget.api.removeFriend(u.id);
             _reloadAll();
+            widget.onFriendshipsChanged?.call();
           },
           child: const Text('Menunggu'),
         );
@@ -413,6 +455,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
               onPressed: () async {
                 await widget.api.declineFriendRequest(u.id);
                 _reloadAll();
+                widget.onFriendshipsChanged?.call();
               },
               icon: const Icon(Icons.close_rounded, color: Colors.redAccent),
             ),
@@ -420,6 +463,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
               onPressed: () async {
                 await widget.api.acceptFriendRequest(u.id);
                 _reloadAll();
+                widget.onFriendshipsChanged?.call();
               },
               child: const Text('Setujui'),
             ),
@@ -430,6 +474,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
           onPressed: () async {
             await widget.api.sendFriendRequest(u.id);
             _reloadAll();
+            widget.onFriendshipsChanged?.call();
           },
           child: const Text('+ Add'),
         );

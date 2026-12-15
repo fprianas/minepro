@@ -32,9 +32,15 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _tabIndex = 0;
   int _unreadChatCount = 0;
+  final ValueNotifier<int> _refreshSignal = ValueNotifier<int>(0);
   late final ChatSocketService _chatSocket;
   late final PushService _pushService;
   StreamSubscription<Map<String, dynamic>>? _wsSub;
+
+  void _bumpRefresh() {
+    _refreshSignal.value++;
+    _refreshUnreadCount();
+  }
 
   @override
   void initState() {
@@ -44,6 +50,10 @@ class _HomeShellState extends State<HomeShell> {
       ..init(
         onForegroundMessage: (title, body, data) {
           if (!mounted) return;
+          if (data['type'] == 'friend_accepted' ||
+              data['type'] == 'friend_request') {
+            _bumpRefresh();
+          }
           if (data['type'] == 'new_message' && _tabIndex == 1) {
             // Already viewing Chat tab; badge/list updates live via WebSocket.
             return;
@@ -68,6 +78,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void dispose() {
     _wsSub?.cancel();
+    _refreshSignal.dispose();
     _chatSocket.dispose();
     _pushService.dispose();
     super.dispose();
@@ -90,12 +101,17 @@ class _HomeShellState extends State<HomeShell> {
         currentUser: widget.currentUser,
         chatSocket: _chatSocket,
         onOpenExplore: () => setState(() => _tabIndex = 2),
+        onFriendshipsChanged: _bumpRefresh,
       ),
       ChatsScreen(
         api: widget.api,
         socket: _chatSocket,
         currentUser: widget.currentUser,
-        onOpenFriendsTab: () => setState(() => _tabIndex = 2),
+        refreshSignal: _refreshSignal,
+        onOpenFriendsTab: () {
+          setState(() => _tabIndex = 2);
+          _bumpRefresh();
+        },
         onUnreadChanged: (count) {
           if (mounted && count != _unreadChatCount) {
             setState(() => _unreadChatCount = count);
@@ -106,6 +122,8 @@ class _HomeShellState extends State<HomeShell> {
         api: widget.api,
         currentUser: widget.currentUser,
         chatSocket: _chatSocket,
+        refreshSignal: _refreshSignal,
+        onFriendshipsChanged: _bumpRefresh,
       ),
       BookmarksScreen(
         api: widget.api,
@@ -139,6 +157,7 @@ class _HomeShellState extends State<HomeShell> {
           selectedIndex: _tabIndex,
           onDestinationSelected: (idx) {
             setState(() => _tabIndex = idx);
+            _refreshSignal.value++;
             if (idx == 1) _refreshUnreadCount();
           },
           destinations: [

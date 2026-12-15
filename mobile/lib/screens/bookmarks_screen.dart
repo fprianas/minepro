@@ -5,6 +5,7 @@ import 'package:minepro_app/services/api_client.dart';
 import 'package:minepro_app/services/chat_socket.dart';
 import 'package:minepro_app/theme/minepro_theme.dart';
 import 'package:minepro_app/widgets/post_card.dart';
+import 'package:minepro_app/widgets/post_composer_sheet.dart';
 
 class BookmarksScreen extends StatefulWidget {
   final ApiClient api;
@@ -107,6 +108,19 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                     post: post,
                     onCommentAdded: _reload,
                   ),
+                  onEdit: () async {
+                    final saved = await showPostComposerSheet(
+                      context: context,
+                      api: widget.api,
+                      currentUser: widget.currentUser,
+                      initialPost: post,
+                    );
+                    if (saved) _reload();
+                  },
+                  onDelete: () async {
+                    await widget.api.deletePost(post.id);
+                    _reload();
+                  },
                 );
               },
             ),

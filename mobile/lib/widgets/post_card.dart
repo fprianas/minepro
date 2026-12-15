@@ -35,6 +35,7 @@ class PostCard extends StatelessWidget {
   final VoidCallback onToggleLike;
   final VoidCallback onToggleBookmark;
   final VoidCallback onOpenComments;
+  final VoidCallback? onEdit;
   final VoidCallback? onDelete;
 
   const PostCard({
@@ -45,6 +46,7 @@ class PostCard extends StatelessWidget {
     required this.onToggleLike,
     required this.onToggleBookmark,
     required this.onOpenComments,
+    this.onEdit,
     this.onDelete,
   });
 
@@ -100,7 +102,9 @@ class PostCard extends StatelessWidget {
                             ],
                             const SizedBox(width: 6),
                             Text(
-                              '· ${formatRelativeTime(post.createdAt)}',
+                              post.isEdited
+                                  ? '· ${formatRelativeTime(post.createdAt)} (diedit)'
+                                  : '· ${formatRelativeTime(post.createdAt)}',
                               style: const TextStyle(
                                 color: MineProColors.textSecondary,
                                 fontSize: 12,
@@ -164,7 +168,7 @@ class PostCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (isMine && onDelete != null)
+                if (isMine && (onEdit != null || onDelete != null))
                   PopupMenuButton<String>(
                     icon: const Icon(
                       Icons.more_vert_rounded,
@@ -172,13 +176,33 @@ class PostCard extends StatelessWidget {
                       color: MineProColors.textSecondary,
                     ),
                     onSelected: (val) {
+                      if (val == 'edit') onEdit?.call();
                       if (val == 'delete') onDelete?.call();
                     },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(
-                        value: 'delete',
-                        child: Text('Hapus postingan'),
-                      ),
+                    itemBuilder: (_) => [
+                      if (onEdit != null)
+                        const PopupMenuItem(
+                          value: 'edit',
+                          child: Row(
+                            children: [
+                              Icon(Icons.edit_outlined, size: 18),
+                              SizedBox(width: 8),
+                              Text('Edit postingan'),
+                            ],
+                          ),
+                        ),
+                      if (onDelete != null)
+                        const PopupMenuItem(
+                          value: 'delete',
+                          child: Row(
+                            children: [
+                              Icon(Icons.delete_outline_rounded,
+                                  size: 18, color: Colors.redAccent),
+                              SizedBox(width: 8),
+                              Text('Hapus postingan'),
+                            ],
+                          ),
+                        ),
                     ],
                   ),
               ],

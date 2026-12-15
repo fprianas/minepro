@@ -61,6 +61,7 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool, rdb *redis.Client, st stora
 			posts.GET("", middleware.OptionalAuth(cfg.JWTSecret), postHandler.ListFeed)
 			posts.POST("", middleware.RequireAuth(cfg.JWTSecret), postHandler.CreatePost)
 			posts.GET("/:id", middleware.OptionalAuth(cfg.JWTSecret), postHandler.GetPost)
+			posts.PATCH("/:id", middleware.RequireAuth(cfg.JWTSecret), postHandler.UpdatePost)
 			posts.DELETE("/:id", middleware.RequireAuth(cfg.JWTSecret), postHandler.DeletePost)
 			posts.POST("/:id/like", middleware.RequireAuth(cfg.JWTSecret), postHandler.LikePost)
 			posts.DELETE("/:id/like", middleware.RequireAuth(cfg.JWTSecret), postHandler.UnlikePost)
