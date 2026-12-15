@@ -83,130 +83,150 @@ class PostCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                post.author.fullName,
-                                overflow: TextOverflow.ellipsis,
+                        Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(
+                                text: post.author.fullName,
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w700,
                                   fontSize: 15,
                                 ),
                               ),
-                            ),
-                            if (post.author.isVerified) ...[
-                              const SizedBox(width: 4),
-                              const Icon(
-                                Icons.verified_rounded,
-                                size: 16,
-                                color: MineProColors.brandGold,
-                              ),
+                              if (post.author.isVerified)
+                                const WidgetSpan(
+                                  alignment: PlaceholderAlignment.middle,
+                                  child: Padding(
+                                    padding: EdgeInsets.only(left: 4),
+                                    child: Icon(
+                                      Icons.verified_rounded,
+                                      size: 16,
+                                      color: MineProColors.brandGold,
+                                    ),
+                                  ),
+                                ),
                             ],
-                            const SizedBox(width: 6),
-                            Text(
-                              post.isEdited
-                                  ? '· ${formatRelativeTime(post.createdAt)} (diedit)'
-                                  : '· ${formatRelativeTime(post.createdAt)}',
-                              style: const TextStyle(
-                                color: MineProColors.textSecondary,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                         const SizedBox(height: 2),
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                [
+                        Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(
+                                text: [
                                   '@${post.author.username}',
                                   if (post.author.jobTitle.isNotEmpty)
                                     post.author.jobTitle,
+                                  '${formatRelativeTime(post.createdAt)}${post.isEdited ? ' (diedit)' : ''}',
                                 ].join(' · '),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   color: MineProColors.textSecondary,
                                   fontSize: 12,
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 6),
-                            Icon(
-                              post.visibility == 'public'
-                                  ? Icons.public_rounded
-                                  : Icons.group_rounded,
-                              size: 13,
-                              color: MineProColors.textSecondary,
-                            ),
-                          ],
+                              WidgetSpan(
+                                alignment: PlaceholderAlignment.middle,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(left: 5),
+                                  child: Icon(
+                                    post.visibility == 'public'
+                                        ? Icons.public_rounded
+                                        : Icons.group_rounded,
+                                    size: 13,
+                                    color: MineProColors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ],
                     ),
                   ),
                 ),
                 const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: catColor.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: catColor.withValues(alpha: 0.4)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(catIcon, size: 13, color: catColor),
-                      const SizedBox(width: 4),
-                      Text(
-                        catLabel,
-                        style: TextStyle(
-                          color: catColor,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 112),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: catColor.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: catColor.withValues(alpha: 0.4)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(catIcon, size: 13, color: catColor),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            catLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: catColor,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
                 if (isMine && (onEdit != null || onDelete != null))
-                  PopupMenuButton<String>(
-                    icon: const Icon(
-                      Icons.more_vert_rounded,
-                      size: 18,
-                      color: MineProColors.textSecondary,
+                  SizedBox(
+                    width: 32,
+                    height: 32,
+                    child: PopupMenuButton<String>(
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 32,
+                      ),
+                      icon: const Icon(
+                        Icons.more_vert_rounded,
+                        size: 18,
+                        color: MineProColors.textSecondary,
+                      ),
+                      onSelected: (val) {
+                        if (val == 'edit') onEdit?.call();
+                        if (val == 'delete') onDelete?.call();
+                      },
+                      itemBuilder: (_) => [
+                        if (onEdit != null)
+                          const PopupMenuItem(
+                            value: 'edit',
+                            child: Row(
+                              children: [
+                                Icon(Icons.edit_outlined, size: 18),
+                                SizedBox(width: 8),
+                                Text('Edit postingan'),
+                              ],
+                            ),
+                          ),
+                        if (onDelete != null)
+                          const PopupMenuItem(
+                            value: 'delete',
+                            child: Row(
+                              children: [
+                                Icon(Icons.delete_outline_rounded,
+                                    size: 18, color: Colors.redAccent),
+                                SizedBox(width: 8),
+                                Text('Hapus postingan'),
+                              ],
+                            ),
+                          ),
+                      ],
                     ),
-                    onSelected: (val) {
-                      if (val == 'edit') onEdit?.call();
-                      if (val == 'delete') onDelete?.call();
-                    },
-                    itemBuilder: (_) => [
-                      if (onEdit != null)
-                        const PopupMenuItem(
-                          value: 'edit',
-                          child: Row(
-                            children: [
-                              Icon(Icons.edit_outlined, size: 18),
-                              SizedBox(width: 8),
-                              Text('Edit postingan'),
-                            ],
-                          ),
-                        ),
-                      if (onDelete != null)
-                        const PopupMenuItem(
-                          value: 'delete',
-                          child: Row(
-                            children: [
-                              Icon(Icons.delete_outline_rounded,
-                                  size: 18, color: Colors.redAccent),
-                              SizedBox(width: 8),
-                              Text('Hapus postingan'),
-                            ],
-                          ),
-                        ),
-                    ],
                   ),
               ],
             ),
@@ -220,12 +240,16 @@ class PostCard extends StatelessWidget {
                     color: MineProColors.brandGold,
                   ),
                   const SizedBox(width: 4),
-                  Text(
-                    post.locationTag,
-                    style: const TextStyle(
-                      color: MineProColors.brandGoldSoft,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
+                  Expanded(
+                    child: Text(
+                      post.locationTag,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: MineProColors.brandGoldSoft,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
                 ],

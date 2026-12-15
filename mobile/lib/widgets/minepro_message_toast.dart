@@ -258,26 +258,38 @@ class _MineProDispatchBannerState extends State<_MineProDispatchBanner>
                                         children: [
                                           Row(
                                             children: [
-                                              Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 6,
-                                                      vertical: 2,
-                                                    ),
-                                                decoration: BoxDecoration(
-                                                  color: MineProColors.brandGold
-                                                      .withValues(alpha: 0.18),
-                                                  borderRadius:
-                                                      BorderRadius.circular(6),
-                                                ),
-                                                child: const Text(
-                                                  'PESAN MASUK',
-                                                  style: TextStyle(
+                                              Flexible(
+                                                flex: 0,
+                                                child: Container(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 6,
+                                                        vertical: 2,
+                                                      ),
+                                                  decoration: BoxDecoration(
                                                     color: MineProColors
-                                                        .brandGoldSoft,
-                                                    fontSize: 9.5,
-                                                    fontWeight: FontWeight.w800,
-                                                    letterSpacing: 0.6,
+                                                        .brandGold
+                                                        .withValues(
+                                                          alpha: 0.18,
+                                                        ),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          6,
+                                                        ),
+                                                  ),
+                                                  child: const Text(
+                                                    'PESAN MASUK',
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      color: MineProColors
+                                                          .brandGoldSoft,
+                                                      fontSize: 9.5,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      letterSpacing: 0.6,
+                                                    ),
                                                   ),
                                                 ),
                                               ),
@@ -285,7 +297,7 @@ class _MineProDispatchBannerState extends State<_MineProDispatchBanner>
                                                   .subtitleTag
                                                   .isNotEmpty) ...[
                                                 const SizedBox(width: 6),
-                                                Flexible(
+                                                Expanded(
                                                   child: Text(
                                                     widget.subtitleTag,
                                                     maxLines: 1,

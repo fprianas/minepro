@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:minepro_app/theme/minepro_theme.dart';
 
-enum MinerGender { male, female }
+enum MinerGender { male, female, hijab }
+
+enum MinerGlasses { none, clear, tinted }
 
 class AvatarColorOption {
   final String label;
@@ -13,10 +15,37 @@ class AvatarColorOption {
 }
 
 /// Encodes and parses customizable miner avatar selections stored in `avatar_url`.
-/// Format: `minepro-avatar:<male|female>:<HELMET_HEX>:<VEST_HEX>`
+///
+/// Legacy 3-part format:
+///   `minepro-avatar:<male|female>:<HELMET_HEX>:<VEST_HEX>`
+/// Extended 6-part format:
+///   `minepro-avatar:<male|female|hijab>:<HELMET_HEX>:<VEST_HEX>:<SKIN_HEX>:<HIJAB_HEX>:<none|clear|tinted>`
 class MinerAvatarSpec {
   static const String prefix = 'minepro-avatar:';
   static final RegExp _hex6 = RegExp(r'^[0-9A-Fa-f]{6}$');
+
+  static const Color defaultSkin = Color(0xFFEDC2A2);
+  static const Color defaultHijab = Color(0xFF1E3A5F);
+
+  static const List<AvatarColorOption> skinColors = [
+    AvatarColorOption('Cerah', Color(0xFFF7D5C0)),
+    AvatarColorOption('Kuning Langsat', Color(0xFFEDC2A2)),
+    AvatarColorOption('Sawo Terang', Color(0xFFD9A077)),
+    AvatarColorOption('Sawo Matang', Color(0xFFB87B54)),
+    AvatarColorOption('Cokelat Hangat', Color(0xFF8D5534)),
+    AvatarColorOption('Gelap', Color(0xFF5C3824)),
+  ];
+
+  static const List<AvatarColorOption> hijabColors = [
+    AvatarColorOption('Navy', Color(0xFF1E3A5F)),
+    AvatarColorOption('Hitam', Color(0xFF1E242B)),
+    AvatarColorOption('Abu Steel', Color(0xFF475569)),
+    AvatarColorOption('Milo', Color(0xFF785543)),
+    AvatarColorOption('Hijau Sage', Color(0xFF3F624D)),
+    AvatarColorOption('Maroon', Color(0xFF7F1D1D)),
+    AvatarColorOption('Krem Latte', Color(0xFFD6C3AD)),
+    AvatarColorOption('Biru Langit', Color(0xFF0284C7)),
+  ];
 
   static const List<AvatarColorOption> helmetColors = [
     AvatarColorOption('Kuning Safety', Color(0xFFFAB503)),
@@ -43,27 +72,39 @@ class MinerAvatarSpec {
   final MinerGender gender;
   final Color helmetColor;
   final Color vestColor;
+  final Color skinColor;
+  final Color hijabColor;
+  final MinerGlasses glasses;
 
   const MinerAvatarSpec({
     this.gender = MinerGender.male,
     this.helmetColor = const Color(0xFFFAB503),
     this.vestColor = const Color(0xFFFF6D00),
+    this.skinColor = defaultSkin,
+    this.hijabColor = defaultHijab,
+    this.glasses = MinerGlasses.none,
   });
 
   MinerAvatarSpec copyWith({
     MinerGender? gender,
     Color? helmetColor,
     Color? vestColor,
+    Color? skinColor,
+    Color? hijabColor,
+    MinerGlasses? glasses,
   }) {
     return MinerAvatarSpec(
       gender: gender ?? this.gender,
       helmetColor: helmetColor ?? this.helmetColor,
       vestColor: vestColor ?? this.vestColor,
+      skinColor: skinColor ?? this.skinColor,
+      hijabColor: hijabColor ?? this.hijabColor,
+      glasses: glasses ?? this.glasses,
     );
   }
 
   String encode() {
-    return '$prefix${gender.name}:${colorToHex(helmetColor)}:${colorToHex(vestColor)}';
+    return '$prefix${gender.name}:${colorToHex(helmetColor)}:${colorToHex(vestColor)}:${colorToHex(skinColor)}:${colorToHex(hijabColor)}:${glasses.name}';
   }
 
   static String colorToHex(Color c) {
@@ -74,11 +115,12 @@ class MinerAvatarSpec {
   static MinerAvatarSpec? tryParse(String raw) {
     if (!raw.startsWith(prefix)) return null;
     final parts = raw.substring(prefix.length).split(':');
-    if (parts.length != 3) return null;
+    if (parts.length != 3 && parts.length != 6) return null;
 
     final gender = switch (parts[0]) {
       'male' => MinerGender.male,
       'female' => MinerGender.female,
+      'hijab' => MinerGender.hijab,
       _ => null,
     };
     if (gender == null) return null;
@@ -86,10 +128,32 @@ class MinerAvatarSpec {
 
     final helmet = Color(int.parse('FF${parts[1]}', radix: 16));
     final vest = Color(int.parse('FF${parts[2]}', radix: 16));
+
+    Color skin = defaultSkin;
+    Color hijab = defaultHijab;
+    MinerGlasses glasses = MinerGlasses.none;
+
+    if (parts.length == 6) {
+      if (!_hex6.hasMatch(parts[3]) || !_hex6.hasMatch(parts[4])) return null;
+      skin = Color(int.parse('FF${parts[3]}', radix: 16));
+      hijab = Color(int.parse('FF${parts[4]}', radix: 16));
+      final parsedGlasses = switch (parts[5]) {
+        'none' => MinerGlasses.none,
+        'clear' => MinerGlasses.clear,
+        'tinted' => MinerGlasses.tinted,
+        _ => null,
+      };
+      if (parsedGlasses == null) return null;
+      glasses = parsedGlasses;
+    }
+
     return MinerAvatarSpec(
       gender: gender,
       helmetColor: helmet,
       vestColor: vest,
+      skinColor: skin,
+      hijabColor: hijab,
+      glasses: glasses,
     );
   }
 
@@ -99,15 +163,25 @@ class MinerAvatarSpec {
     return other is MinerAvatarSpec &&
         other.gender == gender &&
         other.helmetColor.toARGB32() == helmetColor.toARGB32() &&
-        other.vestColor.toARGB32() == vestColor.toARGB32();
+        other.vestColor.toARGB32() == vestColor.toARGB32() &&
+        other.skinColor.toARGB32() == skinColor.toARGB32() &&
+        other.hijabColor.toARGB32() == hijabColor.toARGB32() &&
+        other.glasses == glasses;
   }
 
   @override
-  int get hashCode =>
-      Object.hash(gender, helmetColor.toARGB32(), vestColor.toARGB32());
+  int get hashCode => Object.hash(
+        gender,
+        helmetColor.toARGB32(),
+        vestColor.toARGB32(),
+        skinColor.toARGB32(),
+        hijabColor.toARGB32(),
+        glasses,
+      );
 }
 
-/// Vector-drawn mining worker avatar with customizable gender, helmet, and safety vest colors.
+/// Vector-drawn mining worker avatar with customizable style, skin tone, hijab,
+/// safety glasses, helmet, and safety vest colors.
 class MinerAvatarGraphic extends StatelessWidget {
   final MinerAvatarSpec spec;
   final double size;
@@ -140,7 +214,9 @@ class _MinerAvatarPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final s = size.width;
     final cx = s * 0.5;
-    final isFemale = spec.gender == MinerGender.female;
+    final isFemaleLook =
+        spec.gender == MinerGender.female || spec.gender == MinerGender.hijab;
+    final isHijab = spec.gender == MinerGender.hijab;
 
     // 1. Industrial steel radial background
     final bgPaint = Paint()
@@ -151,7 +227,7 @@ class _MinerAvatarPainter extends CustomPainter {
       ).createShader(Rect.fromLTWH(0, 0, s, s));
     canvas.drawRect(Rect.fromLTWH(0, 0, s, s), bgPaint);
 
-    // Subtle safety ring pattern in background
+    // Subtle safety ring pattern
     canvas.drawCircle(
       Offset(cx, s * 0.48),
       s * 0.42,
@@ -161,12 +237,37 @@ class _MinerAvatarPainter extends CustomPainter {
         ..strokeWidth = s * 0.015,
     );
 
-    final hairDark = isFemale ? const Color(0xFF2A1D19) : const Color(0xFF1F242B);
+    final hairDark =
+        spec.gender == MinerGender.female
+            ? const Color(0xFF2A1D19)
+            : const Color(0xFF1F242B);
     final hairHighlight =
-        isFemale ? const Color(0xFF422E27) : const Color(0xFF333B46);
+        spec.gender == MinerGender.female
+            ? const Color(0xFF422E27)
+            : const Color(0xFF333B46);
 
-    // 2. Female back hair layer (flows behind face and shoulders)
-    if (isFemale) {
+    final hijabBase = spec.hijabColor;
+    final hijabShadow = Color.lerp(hijabBase, Colors.black, 0.25)!;
+    final hijabLight = Color.lerp(hijabBase, Colors.white, 0.14)!;
+
+    // 2. Back hair (female) or Hijab outer hood + shoulder drape
+    if (isHijab) {
+      final hijabHood = Path()
+        ..moveTo(cx - s * 0.20, s * 0.34)
+        ..quadraticBezierTo(cx - s * 0.23, s * 0.55, cx - s * 0.26, s * 0.80)
+        ..quadraticBezierTo(cx, s * 0.92, cx + s * 0.26, s * 0.80)
+        ..quadraticBezierTo(cx + s * 0.23, s * 0.55, cx + s * 0.20, s * 0.34)
+        ..close();
+      canvas.drawPath(
+        hijabHood,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [hijabLight, hijabBase, hijabShadow],
+          ).createShader(Rect.fromLTWH(0, s * 0.32, s, s * 0.6)),
+      );
+    } else if (spec.gender == MinerGender.female) {
       final backHair = Path()
         ..moveTo(cx - s * 0.19, s * 0.36)
         ..quadraticBezierTo(cx - s * 0.25, s * 0.56, cx - s * 0.24, s * 0.78)
@@ -179,8 +280,8 @@ class _MinerAvatarPainter extends CustomPainter {
     }
 
     // 3. Shirt / shoulders base
-    final shoulderLeft = isFemale ? s * 0.17 : s * 0.12;
-    final shoulderRight = isFemale ? s * 0.83 : s * 0.88;
+    final shoulderLeft = isFemaleLook ? s * 0.17 : s * 0.12;
+    final shoulderRight = isFemaleLook ? s * 0.83 : s * 0.88;
     final shirtPath = Path()
       ..moveTo(s * 0.06, s * 1.04)
       ..lineTo(shoulderLeft, s * 0.79)
@@ -191,34 +292,58 @@ class _MinerAvatarPainter extends CustomPainter {
       ..close();
     canvas.drawPath(shirtPath, Paint()..color = const Color(0xFF1B2731));
 
-    // 4. Neck
-    final skinBase = isFemale ? const Color(0xFFEDC2A5) : const Color(0xFFE5B699);
-    final skinShadow = isFemale ? const Color(0xFFD6A080) : const Color(0xFFCC9574);
-    final neckWidth = isFemale ? s * 0.12 : s * 0.145;
-    final neckRect = RRect.fromRectAndRadius(
-      Rect.fromCenter(
-        center: Offset(cx, s * 0.68),
-        width: neckWidth,
-        height: s * 0.15,
-      ),
-      Radius.circular(s * 0.05),
-    );
-    canvas.drawRRect(neckRect, Paint()..color = skinBase);
-    // Chin shadow on neck
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(cx, s * 0.64),
-        width: neckWidth * 0.95,
-        height: s * 0.06,
-      ),
-      Paint()..color = skinShadow,
-    );
+    // 4. Neck (covered by hijab drape when hijab is selected)
+    final skinBase = spec.skinColor;
+    final skinShadow = Color.lerp(skinBase, Colors.black, 0.18)!;
+    if (!isHijab) {
+      final neckWidth = isFemaleLook ? s * 0.12 : s * 0.145;
+      final neckRect = RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(cx, s * 0.68),
+          width: neckWidth,
+          height: s * 0.15,
+        ),
+        Radius.circular(s * 0.05),
+      );
+      canvas.drawRRect(neckRect, Paint()..color = skinBase);
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(cx, s * 0.64),
+          width: neckWidth * 0.95,
+          height: s * 0.06,
+        ),
+        Paint()..color = skinShadow,
+      );
+    } else {
+      // Hijab chest/neck cover tucked under vest collar
+      final hijabChest = Path()
+        ..moveTo(cx - s * 0.18, s * 0.56)
+        ..quadraticBezierTo(cx, s * 0.94, cx + s * 0.18, s * 0.56)
+        ..lineTo(cx + s * 0.11, s * 0.88)
+        ..lineTo(cx - s * 0.11, s * 0.88)
+        ..close();
+      canvas.drawPath(hijabChest, Paint()..color = hijabBase);
+      // Soft fold line on hijab drape
+      canvas.drawArc(
+        Rect.fromCenter(
+          center: Offset(cx, s * 0.64),
+          width: s * 0.28,
+          height: s * 0.18,
+        ),
+        0.2,
+        math.pi - 0.4,
+        false,
+        Paint()
+          ..color = hijabShadow.withValues(alpha: 0.6)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = math.max(1.0, s * 0.014),
+      );
+    }
 
     // 5. High-Visibility Safety Vest (rompi)
     final vestShade = Color.lerp(spec.vestColor, Colors.black, 0.22)!;
     final vestHighlight = Color.lerp(spec.vestColor, Colors.white, 0.14)!;
 
-    // Left vest panel
     final leftVest = Path()
       ..moveTo(s * 0.14, s * 1.04)
       ..lineTo(shoulderLeft + s * 0.04, s * 0.76)
@@ -226,7 +351,6 @@ class _MinerAvatarPainter extends CustomPainter {
       ..lineTo(cx - s * 0.01, s * 0.87)
       ..lineTo(cx - s * 0.01, s * 1.04)
       ..close();
-    // Right vest panel
     final rightVest = Path()
       ..moveTo(s * 0.86, s * 1.04)
       ..lineTo(shoulderRight - s * 0.04, s * 0.76)
@@ -260,13 +384,11 @@ class _MinerAvatarPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = math.max(0.6, s * 0.008);
 
-    // Vertical shoulder strips
     for (final xOffset in [-s * 0.145, s * 0.095]) {
       final vStrip = Rect.fromLTWH(cx + xOffset, s * 0.715, s * 0.05, s * 0.21);
       canvas.drawRect(vStrip, stripPaint);
       canvas.drawRect(vStrip, stripEdge);
     }
-    // Horizontal lower chest reflective strip (left & right)
     final hLeft = Rect.fromLTWH(s * 0.16, s * 0.90, cx - s * 0.185, s * 0.048);
     final hRight = Rect.fromLTWH(cx + s * 0.025, s * 0.90, cx - s * 0.185, s * 0.048);
     canvas.drawRect(hLeft, stripPaint);
@@ -274,15 +396,25 @@ class _MinerAvatarPainter extends CustomPainter {
     canvas.drawRect(hRight, stripPaint);
     canvas.drawRect(hRight, stripEdge);
 
-    // 6. Ears
-    final earRadius = s * 0.036;
-    final earOffset = isFemale ? s * 0.158 : s * 0.166;
-    canvas.drawCircle(Offset(cx - earOffset, s * 0.495), earRadius, Paint()..color = skinShadow);
-    canvas.drawCircle(Offset(cx + earOffset, s * 0.495), earRadius, Paint()..color = skinShadow);
+    // 6. Ears (hidden beneath hijab)
+    if (!isHijab) {
+      final earRadius = s * 0.036;
+      final earOffset = isFemaleLook ? s * 0.158 : s * 0.166;
+      canvas.drawCircle(
+        Offset(cx - earOffset, s * 0.495),
+        earRadius,
+        Paint()..color = skinShadow,
+      );
+      canvas.drawCircle(
+        Offset(cx + earOffset, s * 0.495),
+        earRadius,
+        Paint()..color = skinShadow,
+      );
+    }
 
     // 7. Face shape
-    final faceWidth = isFemale ? s * 0.31 : s * 0.33;
-    final faceHeight = isFemale ? s * 0.34 : s * 0.35;
+    final faceWidth = isFemaleLook ? s * 0.31 : s * 0.33;
+    final faceHeight = isFemaleLook ? s * 0.34 : s * 0.35;
     final faceRect = Rect.fromCenter(
       center: Offset(cx, s * 0.475),
       width: faceWidth,
@@ -291,13 +423,40 @@ class _MinerAvatarPainter extends CustomPainter {
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         faceRect,
-        Radius.circular(isFemale ? s * 0.15 : s * 0.135),
+        Radius.circular(isFemaleLook ? s * 0.15 : s * 0.135),
       ),
       Paint()..color = skinBase,
     );
 
-    // 8. Front hair bangs / side temples peeking under hard hat
-    if (isFemale) {
+    // 8. Front hair bangs / side temples OR Hijab inner underscarf & side wrap
+    if (isHijab) {
+      // Underscarf (ciput) visible neatly under helmet brim
+      canvas.drawArc(
+        Rect.fromCenter(
+          center: Offset(cx, s * 0.42),
+          width: s * 0.32,
+          height: s * 0.13,
+        ),
+        math.pi,
+        math.pi,
+        false,
+        Paint()
+          ..color = hijabShadow
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = s * 0.032,
+      );
+      // Hijab outer face-framing edge left & right + under chin
+      final framePaint = Paint()
+        ..color = hijabBase
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = s * 0.044
+        ..strokeCap = StrokeCap.round;
+      final faceFrame = Path()
+        ..moveTo(cx - s * 0.17, s * 0.37)
+        ..quadraticBezierTo(cx - s * 0.175, s * 0.56, cx, s * 0.655)
+        ..quadraticBezierTo(cx + s * 0.175, s * 0.56, cx + s * 0.17, s * 0.37);
+      canvas.drawPath(faceFrame, framePaint);
+    } else if (spec.gender == MinerGender.female) {
       final bangsLeft = Path()
         ..moveTo(cx - s * 0.17, s * 0.38)
         ..quadraticBezierTo(cx - s * 0.11, s * 0.45, cx - s * 0.01, s * 0.39)
@@ -312,7 +471,6 @@ class _MinerAvatarPainter extends CustomPainter {
         ..close();
       canvas.drawPath(bangsLeft, Paint()..color = hairDark);
       canvas.drawPath(bangsRight, Paint()..color = hairDark);
-      // Soft side strands framing cheeks
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromLTWH(cx - s * 0.18, s * 0.39, s * 0.036, s * 0.17),
@@ -328,7 +486,6 @@ class _MinerAvatarPainter extends CustomPainter {
         Paint()..color = hairHighlight,
       );
     } else {
-      // Male short sideburns & temple trim
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromLTWH(cx - s * 0.168, s * 0.39, s * 0.03, s * 0.095),
@@ -350,9 +507,8 @@ class _MinerAvatarPainter extends CustomPainter {
     final eyeSpan = s * 0.068;
     final eyeR = s * 0.02;
 
-    // Eyebrows
     final browPaint = Paint()
-      ..color = hairDark
+      ..color = const Color(0xFF1F242B)
       ..style = PaintingStyle.stroke
       ..strokeWidth = math.max(1.2, s * 0.018)
       ..strokeCap = StrokeCap.round;
@@ -367,16 +523,22 @@ class _MinerAvatarPainter extends CustomPainter {
       browPaint,
     );
 
-    // Eyes + catchlights
     final eyePaint = Paint()..color = const Color(0xFF151C22);
     canvas.drawCircle(Offset(cx - eyeSpan, eyeY), eyeR, eyePaint);
     canvas.drawCircle(Offset(cx + eyeSpan, eyeY), eyeR, eyePaint);
     final shinePaint = Paint()..color = Colors.white;
-    canvas.drawCircle(Offset(cx - eyeSpan - eyeR * 0.3, eyeY - eyeR * 0.3), eyeR * 0.34, shinePaint);
-    canvas.drawCircle(Offset(cx + eyeSpan - eyeR * 0.3, eyeY - eyeR * 0.3), eyeR * 0.34, shinePaint);
+    canvas.drawCircle(
+      Offset(cx - eyeSpan - eyeR * 0.3, eyeY - eyeR * 0.3),
+      eyeR * 0.34,
+      shinePaint,
+    );
+    canvas.drawCircle(
+      Offset(cx + eyeSpan - eyeR * 0.3, eyeY - eyeR * 0.3),
+      eyeR * 0.34,
+      shinePaint,
+    );
 
-    // Subtle eyelash wing for female
-    if (isFemale) {
+    if (isFemaleLook) {
       final lashPaint = Paint()
         ..color = const Color(0xFF151C22)
         ..strokeWidth = math.max(1.0, s * 0.012)
@@ -391,21 +553,100 @@ class _MinerAvatarPainter extends CustomPainter {
         Offset(cx + eyeSpan + eyeR * 1.5, eyeY - eyeR * 0.85),
         lashPaint,
       );
-      // Soft cheek blush
-      final blushPaint = Paint()..color = const Color(0xFFE57373).withValues(alpha: 0.22);
+      final blushPaint = Paint()
+        ..color = const Color(0xFFE57373).withValues(alpha: 0.22);
       canvas.drawOval(
-        Rect.fromCenter(center: Offset(cx - s * 0.095, s * 0.535), width: s * 0.055, height: s * 0.03),
+        Rect.fromCenter(
+          center: Offset(cx - s * 0.095, s * 0.535),
+          width: s * 0.055,
+          height: s * 0.03,
+        ),
         blushPaint,
       );
       canvas.drawOval(
-        Rect.fromCenter(center: Offset(cx + s * 0.095, s * 0.535), width: s * 0.055, height: s * 0.03),
+        Rect.fromCenter(
+          center: Offset(cx + s * 0.095, s * 0.535),
+          width: s * 0.055,
+          height: s * 0.03,
+        ),
         blushPaint,
+      );
+    }
+
+    // 9b. Safety glasses (kacamata safety)
+    if (spec.glasses != MinerGlasses.none) {
+      final isTinted = spec.glasses == MinerGlasses.tinted;
+      final lensPaint = Paint()
+        ..color = isTinted
+            ? const Color(0xFF0F172A).withValues(alpha: 0.86)
+            : const Color(0xFFE0F2FE).withValues(alpha: 0.28);
+      final framePaint = Paint()
+        ..color = isTinted ? const Color(0xFF334155) : const Color(0xFF94A3B8)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1.1, s * 0.014);
+
+      final leftLens = RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(cx - eyeSpan, eyeY),
+          width: s * 0.105,
+          height: s * 0.068,
+        ),
+        Radius.circular(s * 0.022),
+      );
+      final rightLens = RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(cx + eyeSpan, eyeY),
+          width: s * 0.105,
+          height: s * 0.068,
+        ),
+        Radius.circular(s * 0.022),
+      );
+      canvas.drawRRect(leftLens, lensPaint);
+      canvas.drawRRect(rightLens, lensPaint);
+      canvas.drawRRect(leftLens, framePaint);
+      canvas.drawRRect(rightLens, framePaint);
+
+      // Nose bridge + side temples
+      canvas.drawLine(
+        Offset(cx - s * 0.015, eyeY - s * 0.005),
+        Offset(cx + s * 0.015, eyeY - s * 0.005),
+        framePaint,
+      );
+      canvas.drawLine(
+        Offset(cx - s * 0.12, eyeY - s * 0.01),
+        Offset(cx - s * 0.16, eyeY - s * 0.015),
+        framePaint,
+      );
+      canvas.drawLine(
+        Offset(cx + s * 0.12, eyeY - s * 0.01),
+        Offset(cx + s * 0.16, eyeY - s * 0.015),
+        framePaint,
+      );
+
+      // Specular glare streak on lenses
+      final glarePaint = Paint()
+        ..color = Colors.white.withValues(alpha: isTinted ? 0.35 : 0.45)
+        ..strokeWidth = math.max(1.0, s * 0.012)
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(
+        Offset(cx - eyeSpan - s * 0.025, eyeY - s * 0.018),
+        Offset(cx - eyeSpan - s * 0.008, eyeY + s * 0.012),
+        glarePaint,
+      );
+      canvas.drawLine(
+        Offset(cx + eyeSpan - s * 0.025, eyeY - s * 0.018),
+        Offset(cx + eyeSpan - s * 0.008, eyeY + s * 0.012),
+        glarePaint,
       );
     }
 
     // Subtle nose
     canvas.drawArc(
-      Rect.fromCenter(center: Offset(cx, s * 0.525), width: s * 0.04, height: s * 0.025),
+      Rect.fromCenter(
+        center: Offset(cx, s * 0.525),
+        width: s * 0.04,
+        height: s * 0.025,
+      ),
       0.2,
       math.pi - 0.4,
       false,
@@ -418,12 +659,18 @@ class _MinerAvatarPainter extends CustomPainter {
 
     // Friendly smile
     canvas.drawArc(
-      Rect.fromCenter(center: Offset(cx, s * 0.562), width: s * 0.09, height: s * 0.046),
+      Rect.fromCenter(
+        center: Offset(cx, s * 0.562),
+        width: s * 0.09,
+        height: s * 0.046,
+      ),
       0.15,
       math.pi - 0.3,
       false,
       Paint()
-        ..color = isFemale ? const Color(0xFFC05A5A) : const Color(0xFF9C5E49)
+        ..color = isFemaleLook
+            ? const Color(0xFFC05A5A)
+            : Color.lerp(skinShadow, const Color(0xFF7C3F30), 0.55)!
         ..style = PaintingStyle.stroke
         ..strokeWidth = math.max(1.3, s * 0.018)
         ..strokeCap = StrokeCap.round,
@@ -433,16 +680,18 @@ class _MinerAvatarPainter extends CustomPainter {
     final helmetLight = Color.lerp(spec.helmetColor, Colors.white, 0.28)!;
     final helmetDark = Color.lerp(spec.helmetColor, Colors.black, 0.24)!;
 
-    // Brim shadow on forehead
     canvas.drawArc(
-      Rect.fromCenter(center: Offset(cx, s * 0.39), width: s * 0.34, height: s * 0.06),
+      Rect.fromCenter(
+        center: Offset(cx, s * 0.39),
+        width: s * 0.34,
+        height: s * 0.06,
+      ),
       0,
       math.pi,
       false,
       Paint()..color = Colors.black.withValues(alpha: 0.22),
     );
 
-    // Helmet dome
     final domePath = Path()
       ..moveTo(cx - s * 0.195, s * 0.375)
       ..cubicTo(
@@ -470,7 +719,6 @@ class _MinerAvatarPainter extends CustomPainter {
       ).createShader(Rect.fromLTWH(cx - s * 0.20, s * 0.14, s * 0.40, s * 0.25));
     canvas.drawPath(domePath, domePaint);
 
-    // Top structural crown ridge on safety helmet
     final ridgePath = Path()
       ..moveTo(cx - s * 0.04, s * 0.145)
       ..quadraticBezierTo(cx, s * 0.125, cx + s * 0.04, s * 0.145)
@@ -486,7 +734,6 @@ class _MinerAvatarPainter extends CustomPainter {
         ..strokeWidth = math.max(0.8, s * 0.01),
     );
 
-    // Curved front visor / brim
     final brimPath = Path()
       ..moveTo(cx - s * 0.225, s * 0.378)
       ..quadraticBezierTo(cx, s * 0.338, cx + s * 0.225, s * 0.378)
@@ -501,7 +748,6 @@ class _MinerAvatarPainter extends CustomPainter {
         ..strokeWidth = math.max(0.8, s * 0.01),
     );
 
-    // Front miner headlamp on helmet
     final lampHousing = RRect.fromRectAndRadius(
       Rect.fromCenter(
         center: Offset(cx, s * 0.305),

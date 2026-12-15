@@ -321,24 +321,29 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            u.fullName,
-                            overflow: TextOverflow.ellipsis,
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: u.fullName,
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
-                        ),
-                        if (u.isVerified) ...[
-                          const SizedBox(width: 4),
-                          const Icon(
-                            Icons.verified_rounded,
-                            size: 15,
-                            color: MineProColors.brandGold,
-                          ),
+                          if (u.isVerified)
+                            const WidgetSpan(
+                              alignment: PlaceholderAlignment.middle,
+                              child: Padding(
+                                padding: EdgeInsets.only(left: 4),
+                                child: Icon(
+                                  Icons.verified_rounded,
+                                  size: 15,
+                                  color: MineProColors.brandGold,
+                                ),
+                              ),
+                            ),
                         ],
-                      ],
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -403,6 +408,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             FilledButton.icon(
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 11,
+                  vertical: 8,
+                ),
+                visualDensity: VisualDensity.compact,
+              ),
               onPressed: () {
                 Navigator.of(context).push(
                   MaterialPageRoute<void>(
@@ -415,11 +427,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   ),
                 );
               },
-              icon: const Icon(Icons.chat_rounded, size: 17),
+              icon: const Icon(Icons.chat_rounded, size: 16),
               label: const Text('Chat'),
             ),
             PopupMenuButton<String>(
-              icon: const Icon(Icons.more_vert_rounded),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              icon: const Icon(Icons.more_vert_rounded, size: 20),
               onSelected: (val) {
                 if (val == 'profile') _openProfile(u.username);
                 if (val == 'remove') _confirmAndRemoveFriend(u);

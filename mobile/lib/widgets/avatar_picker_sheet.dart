@@ -295,29 +295,85 @@ class _AvatarPickerSheetState extends State<_AvatarPickerSheet> {
                 style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
               ),
               const SizedBox(height: 8),
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: [
-                  Expanded(
-                    child: ChoiceChip(
-                      selected: _spec.gender == MinerGender.male,
-                      onSelected: (_) => setState(
-                        () => _spec = _spec.copyWith(gender: MinerGender.male),
-                      ),
-                      avatar: const Icon(Icons.male_rounded, size: 18),
-                      label: const Text('Laki-laki'),
+                  ChoiceChip(
+                    selected: _spec.gender == MinerGender.male,
+                    onSelected: (_) => setState(
+                      () => _spec = _spec.copyWith(gender: MinerGender.male),
                     ),
+                    avatar: const Icon(Icons.male_rounded, size: 18),
+                    label: const Text('Laki-laki'),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ChoiceChip(
-                      selected: _spec.gender == MinerGender.female,
-                      onSelected: (_) => setState(
-                        () =>
-                            _spec = _spec.copyWith(gender: MinerGender.female),
-                      ),
-                      avatar: const Icon(Icons.female_rounded, size: 18),
-                      label: const Text('Perempuan'),
+                  ChoiceChip(
+                    selected: _spec.gender == MinerGender.female,
+                    onSelected: (_) => setState(
+                      () => _spec = _spec.copyWith(gender: MinerGender.female),
                     ),
+                    avatar: const Icon(Icons.female_rounded, size: 18),
+                    label: const Text('Perempuan'),
+                  ),
+                  ChoiceChip(
+                    selected: _spec.gender == MinerGender.hijab,
+                    onSelected: (_) => setState(
+                      () => _spec = _spec.copyWith(gender: MinerGender.hijab),
+                    ),
+                    avatar: const Icon(Icons.face_3_rounded, size: 18),
+                    label: const Text('Berkerudung'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              _buildColorRow(
+                title: 'Warna Kulit',
+                options: MinerAvatarSpec.skinColors,
+                selected: _spec.skinColor,
+                onSelected: (c) =>
+                    setState(() => _spec = _spec.copyWith(skinColor: c)),
+              ),
+              if (_spec.gender == MinerGender.hijab) ...[
+                const SizedBox(height: 16),
+                _buildColorRow(
+                  title: 'Warna Kerudung',
+                  options: MinerAvatarSpec.hijabColors,
+                  selected: _spec.hijabColor,
+                  onSelected: (c) =>
+                      setState(() => _spec = _spec.copyWith(hijabColor: c)),
+                ),
+              ],
+              const SizedBox(height: 16),
+              const Text(
+                'Kacamata Safety',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  ChoiceChip(
+                    selected: _spec.glasses == MinerGlasses.none,
+                    onSelected: (_) => setState(
+                      () => _spec = _spec.copyWith(glasses: MinerGlasses.none),
+                    ),
+                    label: const Text('Tanpa'),
+                  ),
+                  ChoiceChip(
+                    selected: _spec.glasses == MinerGlasses.clear,
+                    onSelected: (_) => setState(
+                      () => _spec = _spec.copyWith(glasses: MinerGlasses.clear),
+                    ),
+                    label: const Text('Safety Bening'),
+                  ),
+                  ChoiceChip(
+                    selected: _spec.glasses == MinerGlasses.tinted,
+                    onSelected: (_) => setState(
+                      () =>
+                          _spec = _spec.copyWith(glasses: MinerGlasses.tinted),
+                    ),
+                    label: const Text('Safety Hitam'),
                   ),
                 ],
               ),
