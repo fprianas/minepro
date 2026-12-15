@@ -8,7 +8,7 @@ Aplikasi sosial media & jejaring profesional pekerja tambang (**Flutter** + **Go
 - `deploy/` — Konfigurasi Docker Compose (`postgres`, `redis`, `minio` / RustFS S3-compatible, `api`) dan skrip `deploy.sh` untuk server uji coba.
 - `mobile/` — Aplikasi Flutter (`MineProApp`) yang terhubung ke API backend.
 
-## Deploy Backend ke Server Uji Coba (`192.168.100.127`) via Git + Docker
+## Deploy Backend ke VPS (`202.10.34.10`) via Git + Docker
 
 1. Di workstation ini, push kode ke GitHub (`https://github.com/fprianas/minepro.git`).
 2. Di server Ubuntu (`192.168.100.127`):
@@ -26,7 +26,7 @@ Aplikasi sosial media & jejaring profesional pekerja tambang (**Flutter** + **Go
    ```
 4. Cek health endpoint:
    ```bash
-   curl http://192.168.100.127:8080/health
+   curl http://202.10.34.10:8080/health
    ```
 
 ## Endpoint API Utama (`/api/v1`)
@@ -55,7 +55,7 @@ flutter pub get
 flutter run
 ```
 
-Secara default `ApiConfig.baseUrl` mengarah ke `http://192.168.100.127:8080/api/v1`. Untuk menggantinya saat run/build:
+Secara default `ApiConfig.baseUrl` mengarah ke `http://202.10.34.10:8080/api/v1`. Untuk menggantinya saat run/build:
 ```bash
 flutter run --dart-define=API_BASE_URL=http://IP_ATAU_DOMAIN:8080/api/v1
 ```
