@@ -106,6 +106,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                     context: context,
                     api: widget.api,
                     post: post,
+                    socket: widget.chatSocket,
                     onCommentAdded: _reload,
                   ),
                   onEdit: () async {

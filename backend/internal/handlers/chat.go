@@ -269,28 +269,43 @@ func (h *ChatHandler) SendMessage(c *gin.Context) {
 		return
 	}
 
+	var sender models.User
+	senderErr := h.db.QueryRow(c.Request.Context(), `
+		SELECT id, username, full_name, bio, avatar_url, job_title,
+		       company_name, site_location, certifications, account_tier, is_verified, created_at
+		FROM users
+		WHERE id = $1
+	`, uid).Scan(
+		&sender.ID, &sender.Username, &sender.FullName, &sender.Bio, &sender.AvatarURL,
+		&sender.JobTitle, &sender.CompanyName, &sender.SiteLocation, &sender.Certifications,
+		&sender.AccountTier, &sender.IsVerified, &sender.CreatedAt,
+	)
+	if senderErr == nil {
+		sender.Certifications = nonNilSlice(sender.Certifications)
+		sender.FriendshipStatus = "accepted"
+	}
+
 	event := gin.H{
 		"type":    "new_message",
 		"message": msg,
 	}
+	if senderErr == nil {
+		event["sender"] = sender
+	}
 	h.hub.SendToUser(friendID, event)
 	h.hub.SendToUser(uid, event)
 
-	if h.fcm != nil && h.fcm.Enabled() {
-		var senderName, senderUsername string
-		if nameErr := h.db.QueryRow(c.Request.Context(),
-			`SELECT full_name, username FROM users WHERE id = $1`, uid,
-		).Scan(&senderName, &senderUsername); nameErr == nil {
-			preview := msg.Body
-			if preview == "" {
-				preview = "Mengirim foto"
-			}
-			h.fcm.SendAsync(h.db, friendID, senderName, preview, map[string]string{
-				"type":            "new_message",
-				"friend_id":       uid.String(),
-				"sender_username": senderUsername,
-			})
+	if h.fcm != nil && h.fcm.Enabled() && senderErr == nil {
+		preview := msg.Body
+		if preview == "" {
+			preview = "Mengirim foto"
 		}
+		h.fcm.SendAsync(h.db, friendID, sender.FullName, preview, map[string]string{
+			"type":            "new_message",
+			"message_id":      msg.ID.String(),
+			"friend_id":       uid.String(),
+			"sender_username": sender.Username,
+		})
 	}
 
 	c.JSON(http.StatusCreated, gin.H{"message": msg})

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:minepro_app/models/models.dart';
 import 'package:minepro_app/screens/profile_screen.dart';
@@ -29,18 +31,6 @@ class FeedScreen extends StatefulWidget {
   State<FeedScreen> createState() => _FeedScreenState();
 }
 
-class _FeedHomeBundle {
-  final List<PostItem> posts;
-  final List<UserProfile> suggestions;
-  final List<FriendRequestItem> incomingRequests;
-
-  const _FeedHomeBundle({
-    required this.posts,
-    required this.suggestions,
-    required this.incomingRequests,
-  });
-}
-
 class _FeedScreenState extends State<FeedScreen> {
   static const _categories = <(String, String, IconData)>[
     ('', 'Semua', Icons.grid_view_rounded),
@@ -53,13 +43,25 @@ class _FeedScreenState extends State<FeedScreen> {
 
   String _selectedCategory = '';
   bool _showIntro = true;
-  late Future<_FeedHomeBundle> _homeFuture;
+  bool _loading = true;
+  String? _error;
+  List<PostItem> _posts = [];
+  List<UserProfile> _suggestions = [];
+  List<FriendRequestItem> _incomingRequests = [];
+  StreamSubscription<Map<String, dynamic>>? _wsSub;
 
   @override
   void initState() {
     super.initState();
     _initIntroPreference();
-    _homeFuture = _loadHome();
+    _reload();
+    _wsSub = widget.chatSocket?.events.listen(_handleSocketEvent);
+  }
+
+  @override
+  void dispose() {
+    _wsSub?.cancel();
+    super.dispose();
   }
 
   Future<void> _initIntroPreference() async {
@@ -69,23 +71,111 @@ class _FeedScreenState extends State<FeedScreen> {
     }
   }
 
-  Future<_FeedHomeBundle> _loadHome() async {
-    final results = await Future.wait([
-      widget.api.fetchFeed(feed: 'friends', category: _selectedCategory),
-      widget.api.fetchFriendSuggestions(limit: 12),
-      widget.api.fetchFriendRequests(),
-    ]);
-    return _FeedHomeBundle(
-      posts: results[0] as List<PostItem>,
-      suggestions: results[1] as List<UserProfile>,
-      incomingRequests: (results[2] as FriendRequestsBundle).incoming,
-    );
+  void _handleSocketEvent(Map<String, dynamic> event) {
+    if (!mounted) return;
+    final type = (event['type'] ?? '').toString();
+    switch (type) {
+      case 'post_created':
+        final raw = event['post'];
+        if (raw is! Map<String, dynamic>) return;
+        final incoming = PostItem.fromJson(raw);
+        if (_selectedCategory.isNotEmpty &&
+            incoming.category != _selectedCategory) {
+          return;
+        }
+        if (_posts.any((p) => p.id == incoming.id)) return;
+        setState(() {
+          _posts = [
+            incoming.copyWith(isLiked: false, isBookmarked: false),
+            ..._posts,
+          ];
+        });
+      case 'post_updated':
+        final raw = event['post'];
+        if (raw is! Map<String, dynamic>) return;
+        final updated = PostItem.fromJson(raw);
+        final idx = _posts.indexWhere((p) => p.id == updated.id);
+        if (idx == -1) return;
+        setState(() {
+          if (_selectedCategory.isNotEmpty &&
+              updated.category != _selectedCategory) {
+            _posts.removeAt(idx);
+          } else {
+            final cur = _posts[idx];
+            _posts[idx] = cur.copyWith(
+              category: updated.category,
+              visibility: updated.visibility,
+              content: updated.content,
+              mediaUrls: updated.mediaUrls,
+              locationTag: updated.locationTag,
+              updatedAt: updated.updatedAt,
+            );
+          }
+        });
+      case 'post_deleted':
+        final postId = (event['post_id'] ?? '').toString();
+        if (postId.isEmpty) return;
+        if (_posts.any((p) => p.id == postId)) {
+          setState(() => _posts.removeWhere((p) => p.id == postId));
+        }
+      case 'post_liked':
+        final postId = (event['post_id'] ?? '').toString();
+        final actorId = (event['user_id'] ?? '').toString();
+        final likesCount = (event['likes_count'] as num?)?.toInt();
+        final liked = event['liked'] as bool?;
+        final idx = _posts.indexWhere((p) => p.id == postId);
+        if (idx == -1 || likesCount == null) return;
+        setState(() {
+          final cur = _posts[idx];
+          _posts[idx] = cur.copyWith(
+            likesCount: likesCount,
+            isLiked: actorId == widget.currentUser.id && liked != null
+                ? liked
+                : cur.isLiked,
+          );
+        });
+      case 'comment_created':
+        final postId = (event['post_id'] ?? '').toString();
+        final commentsCount = (event['comments_count'] as num?)?.toInt();
+        final idx = _posts.indexWhere((p) => p.id == postId);
+        if (idx == -1 || commentsCount == null) return;
+        setState(() {
+          _posts[idx] = _posts[idx].copyWith(commentsCount: commentsCount);
+        });
+      case 'friend_request':
+      case 'friend_accepted':
+        _reload(silent: true);
+    }
   }
 
-  void _reload() {
-    setState(() {
-      _homeFuture = _loadHome();
-    });
+  Future<void> _reload({bool silent = false}) async {
+    if (!silent && _posts.isEmpty) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+    try {
+      final results = await Future.wait([
+        widget.api.fetchFeed(feed: 'friends', category: _selectedCategory),
+        widget.api.fetchFriendSuggestions(limit: 12),
+        widget.api.fetchFriendRequests(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _posts = results[0] as List<PostItem>;
+        _suggestions = results[1] as List<UserProfile>;
+        _incomingRequests = (results[2] as FriendRequestsBundle).incoming;
+        _loading = false;
+        _error = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        if (_posts.isEmpty) _error = e.toString();
+      });
+    }
   }
 
   Future<void> _openComposer([PostItem? initialPost]) async {
@@ -225,188 +315,223 @@ class _FeedScreenState extends State<FeedScreen> {
             ),
           ),
           Expanded(
-            child: FutureBuilder<_FeedHomeBundle>(
-              future: _homeFuture,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text('Gagal memuat beranda: ${snapshot.error}'),
-                          const SizedBox(height: 12),
-                          OutlinedButton(
-                            onPressed: _reload,
-                            child: const Text('Coba Lagi'),
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _error != null
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text('Gagal memuat beranda: $_error'),
+                              const SizedBox(height: 12),
+                              OutlinedButton(
+                                onPressed: _reload,
+                                child: const Text('Coba Lagi'),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                    ),
-                  );
-                }
-                if (!snapshot.hasData) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                final bundle = snapshot.data!;
-
-                return RefreshIndicator(
-                  onRefresh: () async => _reload(),
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 92),
-                    children: [
-                      if (_showIntro) ...[
-                        MineProIntroCard(
-                          onDismiss: () async {
-                            await widget.api.setIntroDismissed(true);
-                            if (mounted) setState(() => _showIntro = false);
-                          },
-                          onFindFriends: () => widget.onOpenExplore?.call(),
                         ),
-                        const SizedBox(height: 14),
-                      ],
-                      if (bundle.incomingRequests.isNotEmpty) ...[
-                        _IncomingRequestsSection(
-                          requests: bundle.incomingRequests,
-                          onTapUser: _openUserProfile,
-                          onAccept: (userId) async {
-                            await widget.api.acceptFriendRequest(userId);
-                            _reload();
-                            widget.onFriendshipsChanged?.call();
-                          },
-                          onDecline: (userId) async {
-                            await widget.api.declineFriendRequest(userId);
-                            _reload();
-                            widget.onFriendshipsChanged?.call();
-                          },
-                        ),
-                        const SizedBox(height: 14),
-                      ],
-                      if (bundle.suggestions.isNotEmpty) ...[
-                        _SuggestFriendsSection(
-                          suggestions: bundle.suggestions,
-                          onTapUser: _openUserProfile,
-                          onAddFriend: (userId) async {
-                            await widget.api.sendFriendRequest(userId);
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Permintaan pertemanan terkirim. Setelah disetujui, kalian bisa saling melihat feed.',
-                                  ),
-                                ),
-                              );
-                            }
-                            _reload();
-                            widget.onFriendshipsChanged?.call();
-                          },
-                        ),
-                        const SizedBox(height: 16),
-                      ],
-                      const Padding(
-                        padding: EdgeInsets.only(bottom: 10),
-                        child: Row(
+                      )
+                    : RefreshIndicator(
+                        onRefresh: () => _reload(silent: true),
+                        child: ListView(
+                          padding: const EdgeInsets.fromLTRB(12, 12, 12, 92),
                           children: [
-                            Icon(
-                              Icons.dynamic_feed_rounded,
-                              size: 18,
-                              color: MineProColors.brandGold,
-                            ),
-                            SizedBox(width: 8),
-                            Text(
-                              'Feed Teman',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 15.5,
+                            if (_showIntro) ...[
+                              MineProIntroCard(
+                                onDismiss: () async {
+                                  await widget.api.setIntroDismissed(true);
+                                  if (mounted) {
+                                    setState(() => _showIntro = false);
+                                  }
+                                },
+                                onFindFriends: () =>
+                                    widget.onOpenExplore?.call(),
+                              ),
+                              const SizedBox(height: 14),
+                            ],
+                            if (_incomingRequests.isNotEmpty) ...[
+                              _IncomingRequestsSection(
+                                requests: _incomingRequests,
+                                onTapUser: _openUserProfile,
+                                onAccept: (userId) async {
+                                  await widget.api.acceptFriendRequest(userId);
+                                  _reload(silent: true);
+                                  widget.onFriendshipsChanged?.call();
+                                },
+                                onDecline: (userId) async {
+                                  await widget.api.declineFriendRequest(userId);
+                                  _reload(silent: true);
+                                  widget.onFriendshipsChanged?.call();
+                                },
+                              ),
+                              const SizedBox(height: 14),
+                            ],
+                            if (_suggestions.isNotEmpty) ...[
+                              _SuggestFriendsSection(
+                                suggestions: _suggestions,
+                                onTapUser: _openUserProfile,
+                                onAddFriend: (userId) async {
+                                  await widget.api.sendFriendRequest(userId);
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Permintaan pertemanan terkirim. Setelah disetujui, kalian bisa saling melihat feed.',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                  _reload(silent: true);
+                                  widget.onFriendshipsChanged?.call();
+                                },
+                              ),
+                              const SizedBox(height: 16),
+                            ],
+                            const Padding(
+                              padding: EdgeInsets.only(bottom: 10),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.dynamic_feed_rounded,
+                                    size: 18,
+                                    color: MineProColors.brandGold,
+                                  ),
+                                  SizedBox(width: 8),
+                                  Text(
+                                    'Feed Teman',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 15.5,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
+                            if (_posts.isEmpty)
+                              Card(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(24),
+                                  child: Column(
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.all(14),
+                                        decoration: BoxDecoration(
+                                          color: MineProColors.brandGold
+                                              .withValues(alpha: 0.14),
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: const Icon(
+                                          Icons.group_add_outlined,
+                                          size: 36,
+                                          color: MineProColors.brandGold,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 12),
+                                      const Text(
+                                        'Feed teman masih kosong',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 15.5,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      const Text(
+                                        'Tambahkan teman dari "Suggest Friend" di atas. Begitu permintaan disetujui, postingan kalian akan muncul di sini!',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          color: MineProColors.textSecondary,
+                                          fontSize: 13,
+                                          height: 1.4,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              )
+                            else
+                              ..._posts.map(
+                                (post) => Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                  child: PostCard(
+                                    post: post,
+                                    currentUserId: widget.currentUser.id,
+                                    onTapAuthor: () =>
+                                        _openUserProfile(post.author.username),
+                                    onToggleLike: () async {
+                                      final nextLiked = !post.isLiked;
+                                      final count = await widget.api.setLike(
+                                        post.id,
+                                        like: nextLiked,
+                                      );
+                                      if (!mounted) return;
+                                      setState(() {
+                                        final idx = _posts
+                                            .indexWhere((p) => p.id == post.id);
+                                        if (idx != -1) {
+                                          _posts[idx] = _posts[idx].copyWith(
+                                            isLiked: nextLiked,
+                                            likesCount: count,
+                                          );
+                                        }
+                                      });
+                                    },
+                                    onToggleBookmark: () async {
+                                      final nextBookmarked =
+                                          !post.isBookmarked;
+                                      final saved = await widget.api.setBookmark(
+                                        post.id,
+                                        bookmark: nextBookmarked,
+                                      );
+                                      if (!mounted) return;
+                                      setState(() {
+                                        final idx = _posts
+                                            .indexWhere((p) => p.id == post.id);
+                                        if (idx != -1) {
+                                          _posts[idx] = _posts[idx].copyWith(
+                                            isBookmarked: saved,
+                                          );
+                                        }
+                                      });
+                                    },
+                                    onOpenComments: () => showCommentsSheet(
+                                      context: context,
+                                      api: widget.api,
+                                      post: post,
+                                      socket: widget.chatSocket,
+                                      onCommentAdded: () {
+                                        if (!mounted) return;
+                                        setState(() {
+                                          final idx = _posts.indexWhere(
+                                            (p) => p.id == post.id,
+                                          );
+                                          if (idx != -1) {
+                                            _posts[idx] = _posts[idx].copyWith(
+                                              commentsCount:
+                                                  _posts[idx].commentsCount + 1,
+                                            );
+                                          }
+                                        });
+                                      },
+                                    ),
+                                    onEdit: () => _openComposer(post),
+                                    onDelete: () async {
+                                      await widget.api.deletePost(post.id);
+                                      if (!mounted) return;
+                                      setState(() {
+                                        _posts.removeWhere(
+                                          (p) => p.id == post.id,
+                                        );
+                                      });
+                                    },
+                                  ),
+                                ),
+                              ),
                           ],
                         ),
                       ),
-                      if (bundle.posts.isEmpty)
-                        Card(
-                          child: Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Column(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(14),
-                                  decoration: BoxDecoration(
-                                    color: MineProColors.brandGold
-                                        .withValues(alpha: 0.14),
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: const Icon(
-                                    Icons.group_add_outlined,
-                                    size: 36,
-                                    color: MineProColors.brandGold,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                const Text(
-                                  'Feed teman masih kosong',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 15.5,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                const Text(
-                                  'Tambahkan teman dari "Suggest Friend" di atas. Begitu permintaan disetujui, postingan kalian akan muncul di sini!',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: MineProColors.textSecondary,
-                                    fontSize: 13,
-                                    height: 1.4,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        )
-                      else
-                        ...bundle.posts.map(
-                          (post) => Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: PostCard(
-                              post: post,
-                              currentUserId: widget.currentUser.id,
-                              onTapAuthor: () =>
-                                  _openUserProfile(post.author.username),
-                              onToggleLike: () async {
-                                await widget.api.setLike(
-                                  post.id,
-                                  like: !post.isLiked,
-                                );
-                                _reload();
-                              },
-                              onToggleBookmark: () async {
-                                await widget.api.setBookmark(
-                                  post.id,
-                                  bookmark: !post.isBookmarked,
-                                );
-                                _reload();
-                              },
-                              onOpenComments: () => showCommentsSheet(
-                                context: context,
-                                api: widget.api,
-                                post: post,
-                                onCommentAdded: _reload,
-                              ),
-                              onEdit: () => _openComposer(post),
-                              onDelete: () async {
-                                await widget.api.deletePost(post.id);
-                                _reload();
-                              },
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                );
-              },
-            ),
           ),
         ],
       ),

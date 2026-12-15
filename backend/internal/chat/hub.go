@@ -87,6 +87,56 @@ func (h *Hub) SendToUser(userID uuid.UUID, payload any) {
 	}
 	h.mu.RUnlock()
 
+	h.dispatchRaw(conns, raw)
+}
+
+// SendToUsers pushes a JSON-serializable event to all active connections of the given userIDs.
+func (h *Hub) SendToUsers(userIDs []uuid.UUID, payload any) {
+	if len(userIDs) == 0 {
+		return
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return
+	}
+
+	seen := make(map[uuid.UUID]struct{}, len(userIDs))
+	h.mu.RLock()
+	var conns []*Client
+	for _, uid := range userIDs {
+		if _, dup := seen[uid]; dup {
+			continue
+		}
+		seen[uid] = struct{}{}
+		for cl := range h.clients[uid] {
+			conns = append(conns, cl)
+		}
+	}
+	h.mu.RUnlock()
+
+	h.dispatchRaw(conns, raw)
+}
+
+// BroadcastAll pushes a JSON-serializable event to all currently connected WebSocket clients.
+func (h *Hub) BroadcastAll(payload any) {
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return
+	}
+
+	h.mu.RLock()
+	var conns []*Client
+	for _, userConns := range h.clients {
+		for cl := range userConns {
+			conns = append(conns, cl)
+		}
+	}
+	h.mu.RUnlock()
+
+	h.dispatchRaw(conns, raw)
+}
+
+func (h *Hub) dispatchRaw(conns []*Client, raw []byte) {
 	for _, cl := range conns {
 		select {
 		case cl.send <- raw:

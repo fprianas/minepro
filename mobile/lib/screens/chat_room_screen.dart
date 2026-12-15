@@ -10,6 +10,9 @@ import 'package:minepro_app/theme/minepro_theme.dart';
 import 'package:minepro_app/widgets/minepro_logo.dart';
 
 class ChatRoomScreen extends StatefulWidget {
+  /// Tracks which friend's chat room is currently open so foreground toasts stay quiet for it.
+  static String? activeFriendId;
+
   final ApiClient api;
   final ChatSocketService? socket;
   final UserProfile currentUser;
@@ -39,12 +42,16 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   @override
   void initState() {
     super.initState();
+    ChatRoomScreen.activeFriendId = widget.friend.id;
     _loadMessages();
     _wsSub = widget.socket?.events.listen(_handleSocketEvent);
   }
 
   @override
   void dispose() {
+    if (ChatRoomScreen.activeFriendId == widget.friend.id) {
+      ChatRoomScreen.activeFriendId = null;
+    }
     _wsSub?.cancel();
     _textController.dispose();
     super.dispose();

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:minepro_app/models/models.dart';
 import 'package:minepro_app/screens/bookmarks_screen.dart';
+import 'package:minepro_app/screens/chat_room_screen.dart';
 import 'package:minepro_app/screens/chats_screen.dart';
 import 'package:minepro_app/screens/explore_screen.dart';
 import 'package:minepro_app/screens/feed_screen.dart';
@@ -10,6 +11,7 @@ import 'package:minepro_app/screens/profile_screen.dart';
 import 'package:minepro_app/services/api_client.dart';
 import 'package:minepro_app/services/chat_socket.dart';
 import 'package:minepro_app/services/push_service.dart';
+import 'package:minepro_app/widgets/minepro_message_toast.dart';
 
 class HomeShell extends StatefulWidget {
   final ApiClient api;
@@ -33,6 +35,8 @@ class _HomeShellState extends State<HomeShell> {
   int _tabIndex = 0;
   int _unreadChatCount = 0;
   final ValueNotifier<int> _refreshSignal = ValueNotifier<int>(0);
+  final _toastController = MineProMessageToastController();
+  final Set<String> _notifiedMessageIds = {};
   late final ChatSocketService _chatSocket;
   late final PushService _pushService;
   StreamSubscription<Map<String, dynamic>>? _wsSub;
@@ -42,26 +46,91 @@ class _HomeShellState extends State<HomeShell> {
     _refreshUnreadCount();
   }
 
+  void _showIncomingMessageToast({
+    required String messageId,
+    required UserProfile sender,
+    required String previewText,
+  }) {
+    if (!mounted) return;
+    if (sender.id == widget.currentUser.id) return;
+    if (ChatRoomScreen.activeFriendId == sender.id) return;
+    if (messageId.isNotEmpty && !_notifiedMessageIds.add(messageId)) return;
+    if (_notifiedMessageIds.length > 80) {
+      _notifiedMessageIds.clear();
+    }
+
+    final tag = sender.siteLocation.isNotEmpty
+        ? sender.siteLocation
+        : sender.jobTitle;
+
+    _toastController.show(
+      context: context,
+      senderName: sender.fullName,
+      senderAvatarUrl: sender.avatarUrl,
+      previewText: previewText.isNotEmpty ? previewText : '📷 Mengirim foto',
+      subtitleTag: tag,
+      duration: const Duration(seconds: 5),
+      onTap: () {
+        if (!mounted) return;
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => ChatRoomScreen(
+              api: widget.api,
+              socket: _chatSocket,
+              currentUser: widget.currentUser,
+              friend: sender,
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   void initState() {
     super.initState();
     _chatSocket = ChatSocketService(widget.api)..connect();
     _pushService = PushService(widget.api)
       ..init(
-        onForegroundMessage: (title, body, data) {
+        onForegroundMessage: (title, body, data) async {
           if (!mounted) return;
-          if (data['type'] == 'friend_accepted' ||
-              data['type'] == 'friend_request') {
+          final type = (data['type'] ?? '').toString();
+          if (type == 'friend_accepted' || type == 'friend_request') {
             _bumpRefresh();
           }
-          if (data['type'] == 'new_message' && _tabIndex == 1) {
-            // Already viewing Chat tab; badge/list updates live via WebSocket.
+          if (type == 'new_message') {
+            final friendId = (data['friend_id'] ?? '').toString();
+            final messageId = (data['message_id'] ?? '').toString();
+            final username = (data['sender_username'] ?? '').toString();
+            if (friendId.isEmpty ||
+                ChatRoomScreen.activeFriendId == friendId) {
+              return;
+            }
+            if (messageId.isNotEmpty &&
+                _notifiedMessageIds.contains(messageId)) {
+              return;
+            }
+            UserProfile sender = UserProfile(
+              id: friendId,
+              username: username,
+              fullName: title,
+            );
+            if (username.isNotEmpty) {
+              try {
+                sender = await widget.api.fetchUserByUsername(username);
+              } catch (_) {}
+            }
+            _showIncomingMessageToast(
+              messageId: messageId,
+              sender: sender,
+              previewText: body,
+            );
             return;
           }
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(body.isEmpty ? title : '$title: $body'),
-              duration: const Duration(seconds: 3),
+              duration: const Duration(seconds: 4),
             ),
           );
         },
@@ -69,8 +138,29 @@ class _HomeShellState extends State<HomeShell> {
     _refreshUnreadCount();
     _wsSub = _chatSocket.events.listen((event) {
       final type = event['type'];
-      if (type == 'new_message' || type == 'messages_read') {
+      if (type == 'new_message') {
         _refreshUnreadCount();
+        final rawMsg = event['message'];
+        if (rawMsg is Map<String, dynamic>) {
+          final msg = ChatMessageItem.fromJson(rawMsg);
+          final rawSender = event['sender'];
+          final sender = rawSender is Map<String, dynamic>
+              ? UserProfile.fromJson(rawSender)
+              : UserProfile(
+                  id: msg.senderId,
+                  username: '',
+                  fullName: 'Pesan Baru',
+                );
+          _showIncomingMessageToast(
+            messageId: msg.id,
+            sender: sender,
+            previewText: msg.body,
+          );
+        }
+      } else if (type == 'messages_read') {
+        _refreshUnreadCount();
+      } else if (type == 'friend_accepted' || type == 'friend_request') {
+        _bumpRefresh();
       }
     });
   }
@@ -78,6 +168,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void dispose() {
     _wsSub?.cancel();
+    _toastController.dispose();
     _refreshSignal.dispose();
     _chatSocket.dispose();
     _pushService.dispose();

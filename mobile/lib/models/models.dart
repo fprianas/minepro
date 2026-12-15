@@ -21,16 +21,16 @@ class UserProfile {
   const UserProfile({
     required this.id,
     required this.username,
-    required this.email,
+    this.email = '',
     required this.fullName,
-    required this.bio,
-    required this.avatarUrl,
-    required this.jobTitle,
-    required this.companyName,
-    required this.siteLocation,
-    required this.certifications,
-    required this.accountTier,
-    required this.isVerified,
+    this.bio = '',
+    this.avatarUrl = '',
+    this.jobTitle = '',
+    this.companyName = '',
+    this.siteLocation = '',
+    this.certifications = const [],
+    this.accountTier = 'free',
+    this.isVerified = false,
     this.followersCount = 0,
     this.followingCount = 0,
     this.friendsCount = 0,
@@ -179,6 +179,35 @@ class PostItem {
   final DateTime updatedAt;
 
   bool get isEdited => updatedAt.difference(createdAt).inSeconds >= 2;
+
+  PostItem copyWith({
+    String? category,
+    String? visibility,
+    String? content,
+    List<String>? mediaUrls,
+    String? locationTag,
+    int? likesCount,
+    int? commentsCount,
+    bool? isLiked,
+    bool? isBookmarked,
+    DateTime? updatedAt,
+  }) {
+    return PostItem(
+      id: id,
+      author: author,
+      category: category ?? this.category,
+      visibility: visibility ?? this.visibility,
+      content: content ?? this.content,
+      mediaUrls: mediaUrls ?? this.mediaUrls,
+      locationTag: locationTag ?? this.locationTag,
+      likesCount: likesCount ?? this.likesCount,
+      commentsCount: commentsCount ?? this.commentsCount,
+      isLiked: isLiked ?? this.isLiked,
+      isBookmarked: isBookmarked ?? this.isBookmarked,
+      createdAt: createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
 
   const PostItem({
     required this.id,

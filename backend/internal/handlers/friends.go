@@ -3,6 +3,7 @@ package handlers
 import (
 	"net/http"
 
+	"github.com/fprianas/minepro/backend/internal/chat"
 	"github.com/fprianas/minepro/backend/internal/middleware"
 	"github.com/fprianas/minepro/backend/internal/models"
 	"github.com/fprianas/minepro/backend/internal/push"
@@ -16,11 +17,12 @@ import (
 type FriendHandler struct {
 	db  *pgxpool.Pool
 	fcm *push.FCMClient
+	hub *chat.Hub
 }
 
 // NewFriendHandler constructs a FriendHandler.
-func NewFriendHandler(db *pgxpool.Pool, fcm *push.FCMClient) *FriendHandler {
-	return &FriendHandler{db: db, fcm: fcm}
+func NewFriendHandler(db *pgxpool.Pool, fcm *push.FCMClient, hub *chat.Hub) *FriendHandler {
+	return &FriendHandler{db: db, fcm: fcm, hub: hub}
 }
 
 // Suggestions returns mining workers who are not yet friends or pending with the current user.
@@ -241,6 +243,9 @@ func (h *FriendHandler) SendRequest(c *gin.Context) {
 			serverError(c, insErr)
 			return
 		}
+		if h.hub != nil {
+			h.hub.SendToUser(targetID, gin.H{"type": "friend_request", "user_id": uid})
+		}
 		if h.fcm != nil && h.fcm.Enabled() {
 			var senderName, senderUsername string
 			if err := h.db.QueryRow(c.Request.Context(),
@@ -267,6 +272,9 @@ func (h *FriendHandler) SendRequest(c *gin.Context) {
 			`, existingID); upErr != nil {
 				serverError(c, upErr)
 				return
+			}
+			if h.hub != nil {
+				h.hub.SendToUser(targetID, gin.H{"type": "friend_accepted", "user_id": uid})
 			}
 			c.JSON(http.StatusOK, gin.H{"friendship_status": "accepted"})
 			return
@@ -313,6 +321,9 @@ func (h *FriendHandler) AcceptRequest(c *gin.Context) {
 		return
 	}
 
+	if h.hub != nil {
+		h.hub.SendToUser(requesterID, gin.H{"type": "friend_accepted", "user_id": uid})
+	}
 	if h.fcm != nil && h.fcm.Enabled() {
 		var accepterName, accepterUsername string
 		if err := h.db.QueryRow(c.Request.Context(),

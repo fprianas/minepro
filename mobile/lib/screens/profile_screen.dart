@@ -707,6 +707,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           context: context,
                           api: widget.api,
                           post: post,
+                          socket: widget.chatSocket,
                           onCommentAdded: _reload,
                         ),
                         onEdit: _isOwnProfile

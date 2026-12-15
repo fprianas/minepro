@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:minepro_app/models/models.dart';
 import 'package:minepro_app/services/api_client.dart';
+import 'package:minepro_app/services/chat_socket.dart';
 import 'package:minepro_app/theme/minepro_theme.dart';
 import 'package:minepro_app/widgets/minepro_logo.dart';
 
@@ -396,16 +399,14 @@ class _ActionChip extends StatelessWidget {
   }
 }
 
-/// Reusable bottom sheet for viewing and adding comments on a post.
+/// Reusable bottom sheet for viewing and adding comments on a post with live updates.
 Future<void> showCommentsSheet({
   required BuildContext context,
   required ApiClient api,
   required PostItem post,
   required VoidCallback onCommentAdded,
+  ChatSocketService? socket,
 }) async {
-  final commentController = TextEditingController();
-  bool submitting = false;
-
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -413,146 +414,226 @@ Future<void> showCommentsSheet({
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setSheetState) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.65,
-        minChildSize: 0.4,
-        maxChildSize: 0.9,
-        builder: (_, scrollController) => Padding(
-          padding: EdgeInsets.only(
-            left: 16,
-            right: 16,
-            top: 12,
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 14,
-          ),
-          child: Column(
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: MineProColors.borderSubtle,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Komentar',
-                style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-              ),
-              const SizedBox(height: 8),
-              const Divider(height: 1),
-              Expanded(
-                child: FutureBuilder<List<CommentItem>>(
-                  future: api.fetchComments(post.id),
-                  builder: (context, snapshot) {
-                    if (snapshot.hasError) {
-                      return Center(
-                        child: Text('Gagal memuat: ${snapshot.error}'),
-                      );
-                    }
-                    if (!snapshot.hasData) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    final items = snapshot.data!;
-                    if (items.isEmpty) {
-                      return const Center(
-                        child: Text(
-                          'Belum ada komentar. Mulai diskusi teknis!',
-                          style: TextStyle(color: MineProColors.textSecondary),
-                        ),
-                      );
-                    }
-                    return ListView.separated(
-                      controller: scrollController,
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      itemCount: items.length,
-                      separatorBuilder: (_, _) => const Divider(height: 1),
-                      itemBuilder: (_, i) {
-                        final cm = items[i];
-                        return ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: MineProAvatar(
-                            fullName: cm.author.fullName,
-                            avatarUrl: cm.author.avatarUrl,
-                            radius: 18,
-                          ),
-                          title: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  '${cm.author.fullName} (@${cm.author.username})',
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13.5,
-                                  ),
-                                ),
-                              ),
-                              Text(
-                                formatRelativeTime(cm.createdAt),
-                                style: const TextStyle(
-                                  color: MineProColors.textSecondary,
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ],
-                          ),
-                          subtitle: Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text(cm.content),
-                          ),
-                        );
-                      },
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: commentController,
-                      decoration: const InputDecoration(
-                        hintText: 'Tulis komentar...',
-                        isDense: true,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
-                    style: IconButton.styleFrom(
-                      backgroundColor: MineProColors.brandGold,
-                      foregroundColor: MineProColors.canvasDark,
-                    ),
-                    onPressed: submitting
-                        ? null
-                        : () async {
-                            final text = commentController.text.trim();
-                            if (text.isEmpty) return;
-                            setSheetState(() => submitting = true);
-                            try {
-                              await api.createComment(post.id, text);
-                              commentController.clear();
-                              onCommentAdded();
-                            } finally {
-                              if (ctx.mounted) {
-                                setSheetState(() => submitting = false);
-                              }
-                            }
-                          },
-                    icon: const Icon(Icons.send_rounded),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
+    builder: (ctx) => _CommentsSheet(
+      api: api,
+      post: post,
+      socket: socket,
+      onCommentAdded: onCommentAdded,
     ),
   );
+}
+
+class _CommentsSheet extends StatefulWidget {
+  final ApiClient api;
+  final PostItem post;
+  final ChatSocketService? socket;
+  final VoidCallback onCommentAdded;
+
+  const _CommentsSheet({
+    required this.api,
+    required this.post,
+    this.socket,
+    required this.onCommentAdded,
+  });
+
+  @override
+  State<_CommentsSheet> createState() => _CommentsSheetState();
+}
+
+class _CommentsSheetState extends State<_CommentsSheet> {
+  final _commentController = TextEditingController();
+  final List<CommentItem> _comments = [];
+  StreamSubscription<Map<String, dynamic>>? _wsSub;
+  bool _loading = true;
+  bool _submitting = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadComments();
+    _wsSub = widget.socket?.events.listen((event) {
+      if (event['type'] != 'comment_created') return;
+      if ((event['post_id'] ?? '').toString() != widget.post.id) return;
+      final raw = event['comment'];
+      if (raw is! Map<String, dynamic>) return;
+      final incoming = CommentItem.fromJson(raw);
+      if (!mounted) return;
+      if (_comments.any((c) => c.id == incoming.id)) return;
+      setState(() => _comments.add(incoming));
+    });
+  }
+
+  @override
+  void dispose() {
+    _wsSub?.cancel();
+    _commentController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadComments() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final list = await widget.api.fetchComments(widget.post.id);
+      if (!mounted) return;
+      setState(() {
+        _comments
+          ..clear()
+          ..addAll(list);
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _submitComment() async {
+    final text = _commentController.text.trim();
+    if (text.isEmpty) return;
+    setState(() => _submitting = true);
+    try {
+      final created = await widget.api.createComment(widget.post.id, text);
+      if (!mounted) return;
+      _commentController.clear();
+      if (!_comments.any((c) => c.id == created.id)) {
+        setState(() => _comments.add(created));
+      }
+      widget.onCommentAdded();
+    } finally {
+      if (mounted) {
+        setState(() => _submitting = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.65,
+      minChildSize: 0.4,
+      maxChildSize: 0.9,
+      builder: (_, scrollController) => Padding(
+        padding: EdgeInsets.only(
+          left: 16,
+          right: 16,
+          top: 12,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 14,
+        ),
+        child: Column(
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: MineProColors.borderSubtle,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Komentar (${_comments.length})',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+            const SizedBox(height: 8),
+            const Divider(height: 1),
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _error != null
+                      ? Center(child: Text('Gagal memuat: $_error'))
+                      : _comments.isEmpty
+                          ? const Center(
+                              child: Text(
+                                'Belum ada komentar. Mulai diskusi teknis!',
+                                style: TextStyle(
+                                  color: MineProColors.textSecondary,
+                                ),
+                              ),
+                            )
+                          : ListView.separated(
+                              controller: scrollController,
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              itemCount: _comments.length,
+                              separatorBuilder: (_, _) =>
+                                  const Divider(height: 1),
+                              itemBuilder: (_, i) {
+                                final cm = _comments[i];
+                                return ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: MineProAvatar(
+                                    fullName: cm.author.fullName,
+                                    avatarUrl: cm.author.avatarUrl,
+                                    radius: 18,
+                                  ),
+                                  title: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          '${cm.author.fullName} (@${cm.author.username})',
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 13.5,
+                                          ),
+                                        ),
+                                      ),
+                                      Text(
+                                        formatRelativeTime(cm.createdAt),
+                                        style: const TextStyle(
+                                          color: MineProColors.textSecondary,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  subtitle: Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(cm.content),
+                                  ),
+                                );
+                              },
+                            ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _commentController,
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: (_) {
+                      if (!_submitting) _submitComment();
+                    },
+                    decoration: const InputDecoration(
+                      hintText: 'Tulis komentar...',
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filled(
+                  style: IconButton.styleFrom(
+                    backgroundColor: MineProColors.brandGold,
+                    foregroundColor: MineProColors.canvasDark,
+                  ),
+                  onPressed: _submitting ? null : _submitComment,
+                  icon: const Icon(Icons.send_rounded),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

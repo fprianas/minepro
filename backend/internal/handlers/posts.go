@@ -4,7 +4,9 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"time"
 
+	"github.com/fprianas/minepro/backend/internal/chat"
 	"github.com/fprianas/minepro/backend/internal/middleware"
 	"github.com/fprianas/minepro/backend/internal/models"
 	"github.com/fprianas/minepro/backend/internal/push"
@@ -31,11 +33,12 @@ var validVisibilities = map[string]bool{
 type PostHandler struct {
 	db  *pgxpool.Pool
 	fcm *push.FCMClient
+	hub *chat.Hub
 }
 
 // NewPostHandler constructs a PostHandler.
-func NewPostHandler(db *pgxpool.Pool, fcm *push.FCMClient) *PostHandler {
-	return &PostHandler{db: db, fcm: fcm}
+func NewPostHandler(db *pgxpool.Pool, fcm *push.FCMClient, hub *chat.Hub) *PostHandler {
+	return &PostHandler{db: db, fcm: fcm, hub: hub}
 }
 
 type createPostRequest struct {
@@ -185,6 +188,11 @@ func (h *PostHandler) CreatePost(c *gin.Context) {
 		return
 	}
 
+	h.broadcastPostEvent(uid, post.Visibility, gin.H{
+		"type": "post_created",
+		"post": post,
+	})
+
 	c.JSON(http.StatusCreated, gin.H{"post": post})
 }
 
@@ -317,6 +325,11 @@ func (h *PostHandler) UpdatePost(c *gin.Context) {
 		return
 	}
 
+	h.broadcastPostEvent(uid, post.Visibility, gin.H{
+		"type": "post_updated",
+		"post": post,
+	})
+
 	c.JSON(http.StatusOK, gin.H{"post": post})
 }
 
@@ -334,7 +347,10 @@ func (h *PostHandler) DeletePost(c *gin.Context) {
 	}
 
 	var authorID uuid.UUID
-	err = h.db.QueryRow(c.Request.Context(), `SELECT author_id FROM posts WHERE id = $1`, postID).Scan(&authorID)
+	var visibility string
+	err = h.db.QueryRow(c.Request.Context(),
+		`SELECT author_id, visibility FROM posts WHERE id = $1`, postID,
+	).Scan(&authorID, &visibility)
 	if err != nil {
 		if isNotFound(err) {
 			respondError(c, http.StatusNotFound, "post not found")
@@ -352,6 +368,11 @@ func (h *PostHandler) DeletePost(c *gin.Context) {
 		serverError(c, err)
 		return
 	}
+
+	h.broadcastPostEvent(authorID, visibility, gin.H{
+		"type":    "post_deleted",
+		"post_id": postID,
+	})
 
 	c.JSON(http.StatusOK, gin.H{"deleted": true})
 }
@@ -406,6 +427,7 @@ func (h *PostHandler) LikePost(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"liked": true, "likes_count": likesCount})
+	h.broadcastLikeEvent(postID, uid, true, likesCount)
 }
 
 // UnlikePost removes a like and atomically decrements likes_count.
@@ -443,6 +465,7 @@ func (h *PostHandler) UnlikePost(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"liked": false, "likes_count": likesCount})
+	h.broadcastLikeEvent(postID, uid, false, likesCount)
 }
 
 // BookmarkPost saves a post for the authenticated user.
@@ -695,11 +718,19 @@ func (h *PostHandler) CreateComment(c *gin.Context) {
 		return
 	}
 
-	if h.fcm != nil && h.fcm.Enabled() {
-		var postAuthorID uuid.UUID
-		if err := h.db.QueryRow(c.Request.Context(),
-			`SELECT author_id FROM posts WHERE id = $1`, postID,
-		).Scan(&postAuthorID); err == nil && postAuthorID != uid {
+	var postAuthorID uuid.UUID
+	var postVisibility string
+	var commentsCount int
+	if metaErr := h.db.QueryRow(c.Request.Context(),
+		`SELECT author_id, visibility, comments_count FROM posts WHERE id = $1`, postID,
+	).Scan(&postAuthorID, &postVisibility, &commentsCount); metaErr == nil {
+		h.broadcastPostEvent(postAuthorID, postVisibility, gin.H{
+			"type":           "comment_created",
+			"post_id":        postID,
+			"comments_count": commentsCount,
+			"comment":        cm,
+		})
+		if h.fcm != nil && h.fcm.Enabled() && postAuthorID != uid {
 			h.fcm.SendAsync(h.db, postAuthorID, "Komentar baru dari "+cm.Author.FullName, cm.Content, map[string]string{
 				"type":    "post_comment",
 				"post_id": postID.String(),
@@ -785,4 +816,62 @@ func scanPosts(rows pgx.Rows) ([]models.Post, error) {
 		return nil, err
 	}
 	return posts, nil
+}
+
+func (h *PostHandler) broadcastLikeEvent(postID, actorID uuid.UUID, liked bool, likesCount int) {
+	if h.hub == nil {
+		return
+	}
+	var authorID uuid.UUID
+	var visibility string
+	if err := h.db.QueryRow(context.Background(),
+		`SELECT author_id, visibility FROM posts WHERE id = $1`, postID,
+	).Scan(&authorID, &visibility); err != nil {
+		return
+	}
+	h.broadcastPostEvent(authorID, visibility, gin.H{
+		"type":        "post_liked",
+		"post_id":     postID,
+		"user_id":     actorID,
+		"liked":       liked,
+		"likes_count": likesCount,
+	})
+}
+
+func (h *PostHandler) broadcastPostEvent(authorID uuid.UUID, visibility string, payload any) {
+	if h.hub == nil {
+		return
+	}
+	go func() {
+		if visibility == "public" {
+			h.hub.BroadcastAll(payload)
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+
+		rows, err := h.db.Query(ctx, `
+			SELECT CASE
+				WHEN requester_id = $1 THEN addressee_id
+				ELSE requester_id
+			END
+			FROM friendships
+			WHERE status = 'accepted'
+			  AND (requester_id = $1 OR addressee_id = $1)
+		`, authorID)
+		if err != nil {
+			h.hub.SendToUser(authorID, payload)
+			return
+		}
+		defer rows.Close()
+
+		recipients := []uuid.UUID{authorID}
+		for rows.Next() {
+			var fid uuid.UUID
+			if scanErr := rows.Scan(&fid); scanErr == nil {
+				recipients = append(recipients, fid)
+			}
+		}
+		h.hub.SendToUsers(recipients, payload)
+	}()
 }
