@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:minepro_app/models/models.dart';
 import 'package:minepro_app/screens/auth_screen.dart';
-import 'package:minepro_app/screens/feed_screen.dart';
+import 'package:minepro_app/screens/home_shell.dart';
 import 'package:minepro_app/services/api_client.dart';
+import 'package:minepro_app/theme/minepro_theme.dart';
+import 'package:minepro_app/widgets/minepro_logo.dart';
 
 void main() {
   runApp(const MineProApp());
@@ -50,25 +52,32 @@ class _MineProAppState extends State<MineProApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'MinePro',
+      title: 'Mine Pro',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        colorSchemeSeed: const Color(0xFFF59E0B),
-      ),
+      theme: buildMineProTheme(),
       home: _initializing
           ? const Scaffold(
-              body: Center(child: CircularProgressIndicator()),
+              body: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    MineProLogo(size: 72),
+                    SizedBox(height: 16),
+                    CircularProgressIndicator(),
+                  ],
+                ),
+              ),
             )
           : _currentUser == null
               ? AuthScreen(
                   api: _api,
                   onAuthenticated: (user) => setState(() => _currentUser = user),
                 )
-              : FeedScreen(
+              : HomeShell(
                   api: _api,
                   currentUser: _currentUser!,
+                  onProfileUpdated: (updated) =>
+                      setState(() => _currentUser = updated),
                   onLogout: () async {
                     await _api.clearToken();
                     if (mounted) {

@@ -1,6 +1,7 @@
 class UserProfile {
   final String id;
   final String username;
+  final String email;
   final String fullName;
   final String bio;
   final String avatarUrl;
@@ -10,10 +11,15 @@ class UserProfile {
   final List<String> certifications;
   final String accountTier;
   final bool isVerified;
+  final int followersCount;
+  final int followingCount;
+  final int postsCount;
+  final bool isFollowing;
 
   const UserProfile({
     required this.id,
     required this.username,
+    required this.email,
     required this.fullName,
     required this.bio,
     required this.avatarUrl,
@@ -23,12 +29,50 @@ class UserProfile {
     required this.certifications,
     required this.accountTier,
     required this.isVerified,
+    this.followersCount = 0,
+    this.followingCount = 0,
+    this.postsCount = 0,
+    this.isFollowing = false,
   });
+
+  UserProfile copyWith({
+    String? fullName,
+    String? bio,
+    String? avatarUrl,
+    String? jobTitle,
+    String? companyName,
+    String? siteLocation,
+    List<String>? certifications,
+    int? followersCount,
+    int? followingCount,
+    int? postsCount,
+    bool? isFollowing,
+  }) {
+    return UserProfile(
+      id: id,
+      username: username,
+      email: email,
+      fullName: fullName ?? this.fullName,
+      bio: bio ?? this.bio,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
+      jobTitle: jobTitle ?? this.jobTitle,
+      companyName: companyName ?? this.companyName,
+      siteLocation: siteLocation ?? this.siteLocation,
+      certifications: certifications ?? this.certifications,
+      accountTier: accountTier,
+      isVerified: isVerified,
+      followersCount: followersCount ?? this.followersCount,
+      followingCount: followingCount ?? this.followingCount,
+      postsCount: postsCount ?? this.postsCount,
+      isFollowing: isFollowing ?? this.isFollowing,
+    );
+  }
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {
     return UserProfile(
       id: (json['id'] ?? '').toString(),
       username: (json['username'] ?? '').toString(),
+      email: (json['email'] ?? '').toString(),
       fullName: (json['full_name'] ?? '').toString(),
       bio: (json['bio'] ?? '').toString(),
       avatarUrl: (json['avatar_url'] ?? '').toString(),
@@ -40,6 +84,10 @@ class UserProfile {
           .toList(),
       accountTier: (json['account_tier'] ?? 'free').toString(),
       isVerified: json['is_verified'] == true,
+      followersCount: (json['followers_count'] as num?)?.toInt() ?? 0,
+      followingCount: (json['following_count'] as num?)?.toInt() ?? 0,
+      postsCount: (json['posts_count'] as num?)?.toInt() ?? 0,
+      isFollowing: json['is_following'] == true,
     );
   }
 }
@@ -48,6 +96,7 @@ class PostAuthor {
   final String id;
   final String username;
   final String fullName;
+  final String avatarUrl;
   final String jobTitle;
   final String companyName;
   final String siteLocation;
@@ -57,6 +106,7 @@ class PostAuthor {
     required this.id,
     required this.username,
     required this.fullName,
+    required this.avatarUrl,
     required this.jobTitle,
     required this.companyName,
     required this.siteLocation,
@@ -68,6 +118,7 @@ class PostAuthor {
       id: (json['id'] ?? '').toString(),
       username: (json['username'] ?? '').toString(),
       fullName: (json['full_name'] ?? '').toString(),
+      avatarUrl: (json['avatar_url'] ?? '').toString(),
       jobTitle: (json['job_title'] ?? '').toString(),
       companyName: (json['company_name'] ?? '').toString(),
       siteLocation: (json['site_location'] ?? '').toString(),

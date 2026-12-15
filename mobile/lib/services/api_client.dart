@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
 import 'package:minepro_app/config/api_config.dart';
 import 'package:minepro_app/models/models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -121,16 +122,107 @@ class ApiClient {
     return UserProfile.fromJson(data['user'] as Map<String, dynamic>);
   }
 
+  Future<UserProfile> fetchUserByUsername(String username) async {
+    final res = await http.get(
+      Uri.parse('${ApiConfig.baseUrl}/users/$username'),
+      headers: _headers(jsonBody: false),
+    );
+    final data = _decodeResponse(res);
+    return UserProfile.fromJson(data['user'] as Map<String, dynamic>);
+  }
+
+  Future<UserProfile> updateProfile({
+    required String fullName,
+    required String bio,
+    required String jobTitle,
+    required String companyName,
+    required String siteLocation,
+    required List<String> certifications,
+    String? avatarUrl,
+  }) async {
+    final res = await http.patch(
+      Uri.parse('${ApiConfig.baseUrl}/users/me'),
+      headers: _headers(),
+      body: jsonEncode({
+        'full_name': fullName,
+        'bio': bio,
+        'job_title': jobTitle,
+        'company_name': companyName,
+        'site_location': siteLocation,
+        'certifications': certifications,
+        'avatar_url': ?avatarUrl,
+      }),
+    );
+    final data = _decodeResponse(res);
+    return UserProfile.fromJson(data['user'] as Map<String, dynamic>);
+  }
+
+  Future<List<UserProfile>> searchUsers({
+    String query = '',
+    int limit = 25,
+    int offset = 0,
+  }) async {
+    final uri = Uri.parse('${ApiConfig.baseUrl}/users/search').replace(
+      queryParameters: {
+        if (query.isNotEmpty) 'q': query,
+        'limit': limit.toString(),
+        'offset': offset.toString(),
+      },
+    );
+    final res = await http.get(uri, headers: _headers(jsonBody: false));
+    final data = _decodeResponse(res);
+    final list = data['users'] as List<dynamic>? ?? const [];
+    return list
+        .cast<Map<String, dynamic>>()
+        .map(UserProfile.fromJson)
+        .toList();
+  }
+
+  Future<bool> setFollow(String userId, {required bool follow}) async {
+    final uri = Uri.parse('${ApiConfig.baseUrl}/users/$userId/follow');
+    final res = follow
+        ? await http.post(uri, headers: _headers())
+        : await http.delete(uri, headers: _headers(jsonBody: false));
+    final data = _decodeResponse(res);
+    return data['following'] == true;
+  }
+
+  Future<String> uploadMedia(XFile file) async {
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('${ApiConfig.baseUrl}/media/upload'),
+    );
+    if (_token != null && _token!.isNotEmpty) {
+      request.headers[HttpHeaders.authorizationHeader] = 'Bearer $_token';
+    }
+    final bytes = await file.readAsBytes();
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        'file',
+        bytes,
+        filename: file.name,
+      ),
+    );
+    final streamed = await request.send();
+    final res = await http.Response.fromStream(streamed);
+    final data = _decodeResponse(res);
+    return (data['url'] ?? '').toString();
+  }
+
   Future<List<PostItem>> fetchFeed({
+    String feed = 'all',
     String category = '',
     String query = '',
+    String author = '',
     int limit = 20,
     int offset = 0,
   }) async {
     final uri = Uri.parse('${ApiConfig.baseUrl}/posts').replace(
       queryParameters: {
+        'feed': feed,
         if (category.isNotEmpty) 'category': category,
         if (query.isNotEmpty) 'q': query,
+        if (author.isNotEmpty) 'author': author,
         'limit': limit.toString(),
         'offset': offset.toString(),
       },
@@ -147,6 +239,7 @@ class ApiClient {
   Future<PostItem> createPost({
     required String category,
     required String content,
+    List<String> mediaUrls = const [],
     String locationTag = '',
   }) async {
     final res = await http.post(
@@ -155,11 +248,20 @@ class ApiClient {
       body: jsonEncode({
         'category': category,
         'content': content,
+        'media_urls': mediaUrls,
         'location_tag': locationTag,
       }),
     );
     final data = _decodeResponse(res);
     return PostItem.fromJson(data['post'] as Map<String, dynamic>);
+  }
+
+  Future<void> deletePost(String postId) async {
+    final res = await http.delete(
+      Uri.parse('${ApiConfig.baseUrl}/posts/$postId'),
+      headers: _headers(jsonBody: false),
+    );
+    _decodeResponse(res);
   }
 
   Future<int> setLike(String postId, {required bool like}) async {
@@ -169,6 +271,31 @@ class ApiClient {
         : await http.delete(uri, headers: _headers(jsonBody: false));
     final data = _decodeResponse(res);
     return (data['likes_count'] as num?)?.toInt() ?? 0;
+  }
+
+  Future<bool> setBookmark(String postId, {required bool bookmark}) async {
+    final uri = Uri.parse('${ApiConfig.baseUrl}/posts/$postId/bookmark');
+    final res = bookmark
+        ? await http.post(uri, headers: _headers())
+        : await http.delete(uri, headers: _headers(jsonBody: false));
+    final data = _decodeResponse(res);
+    return data['bookmarked'] == true;
+  }
+
+  Future<List<PostItem>> fetchBookmarks({int limit = 20, int offset = 0}) async {
+    final uri = Uri.parse('${ApiConfig.baseUrl}/bookmarks').replace(
+      queryParameters: {
+        'limit': limit.toString(),
+        'offset': offset.toString(),
+      },
+    );
+    final res = await http.get(uri, headers: _headers(jsonBody: false));
+    final data = _decodeResponse(res);
+    final list = data['posts'] as List<dynamic>? ?? const [];
+    return list
+        .cast<Map<String, dynamic>>()
+        .map(PostItem.fromJson)
+        .toList();
   }
 
   Future<List<CommentItem>> fetchComments(String postId) async {

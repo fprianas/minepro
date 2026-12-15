@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:minepro_app/models/models.dart';
 import 'package:minepro_app/services/api_client.dart';
+import 'package:minepro_app/theme/minepro_theme.dart';
+import 'package:minepro_app/widgets/minepro_logo.dart';
 
 class AuthScreen extends StatefulWidget {
   final ApiClient api;
@@ -88,134 +90,156 @@ class _AuthScreenState extends State<AuthScreen> {
             padding: const EdgeInsets.all(24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Icon(
-                    Icons.engineering_rounded,
-                    size: 56,
-                    color: Color(0xFFF59E0B),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'MinePro',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Komunitas & Jejaring Profesional Pekerja Tambang',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: Colors.grey.shade400,
-                        ),
-                  ),
-                  const SizedBox(height: 28),
-                  if (_isRegister) ...[
-                    TextField(
-                      controller: _fullNameController,
-                      decoration: const InputDecoration(
-                        labelText: 'Nama Lengkap',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _usernameController,
-                      decoration: const InputDecoration(
-                        labelText: 'Username (huruf kecil/angka/_)',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: const InputDecoration(
-                        labelText: 'Email',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _jobTitleController,
-                      decoration: const InputDecoration(
-                        labelText: 'Jabatan (misal: HSE Officer / Foreman)',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _companyController,
-                      decoration: const InputDecoration(
-                        labelText: 'Perusahaan (opsional)',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _siteController,
-                      decoration: const InputDecoration(
-                        labelText: 'Lokasi Site (misal: Sangatta, Kaltim)',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                  ] else ...[
-                    TextField(
-                      controller: _identifierController,
-                      decoration: const InputDecoration(
-                        labelText: 'Email atau Username',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _passwordController,
-                    obscureText: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Password (min. 8 karakter)',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 12),
+              child: Container(
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: MineProColors.surfaceDark,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: MineProColors.borderSubtle),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Center(child: MineProLogo(size: 72)),
+                    const SizedBox(height: 14),
                     Text(
-                      _error!,
-                      style: const TextStyle(color: Colors.redAccent),
+                      'Mine Pro',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: MineProColors.textPrimary,
+                          ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Jejaring Sosial & Kolaborasi Pekerja Tambang',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: MineProColors.textSecondary,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    if (_isRegister) ...[
+                      TextField(
+                        controller: _fullNameController,
+                        decoration: const InputDecoration(
+                          labelText: 'Nama Lengkap',
+                          prefixIcon: Icon(Icons.person_outline_rounded),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _usernameController,
+                        decoration: const InputDecoration(
+                          labelText: 'Username (huruf kecil/angka/_)',
+                          prefixIcon: Icon(Icons.alternate_email_rounded),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _emailController,
+                        keyboardType: TextInputType.emailAddress,
+                        decoration: const InputDecoration(
+                          labelText: 'Email',
+                          prefixIcon: Icon(Icons.email_outlined),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _jobTitleController,
+                        decoration: const InputDecoration(
+                          labelText: 'Jabatan (misal: HSE Officer / Foreman)',
+                          prefixIcon: Icon(Icons.engineering_outlined),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _companyController,
+                        decoration: const InputDecoration(
+                          labelText: 'Perusahaan (opsional)',
+                          prefixIcon: Icon(Icons.business_outlined),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _siteController,
+                        decoration: const InputDecoration(
+                          labelText: 'Lokasi Site (misal: Sangatta, Kaltim)',
+                          prefixIcon: Icon(Icons.location_on_outlined),
+                        ),
+                      ),
+                    ] else ...[
+                      TextField(
+                        controller: _identifierController,
+                        decoration: const InputDecoration(
+                          labelText: 'Email atau Username',
+                          prefixIcon: Icon(Icons.person_outline_rounded),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _passwordController,
+                      obscureText: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Password (min. 8 karakter)',
+                        prefixIcon: Icon(Icons.lock_outline_rounded),
+                      ),
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: MineProColors.brandRed.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: MineProColors.brandRed.withValues(alpha: 0.5),
+                          ),
+                        ),
+                        child: Text(
+                          _error!,
+                          style: const TextStyle(
+                            color: Color(0xFFFCA5A5),
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 20),
+                    FilledButton(
+                      onPressed: _loading ? null : _submit,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        child: _loading
+                            ? const SizedBox(
+                                height: 18,
+                                width: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: MineProColors.canvasDark,
+                                ),
+                              )
+                            : Text(_isRegister ? 'Daftar Akun' : 'Masuk'),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextButton(
+                      onPressed: _loading
+                          ? null
+                          : () => setState(() {
+                                _isRegister = !_isRegister;
+                                _error = null;
+                              }),
+                      child: Text(
+                        _isRegister
+                            ? 'Sudah punya akun? Masuk'
+                            : 'Belum punya akun? Daftar sekarang',
+                      ),
                     ),
                   ],
-                  const SizedBox(height: 20),
-                  FilledButton(
-                    onPressed: _loading ? null : _submit,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      child: _loading
-                          ? const SizedBox(
-                              height: 18,
-                              width: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Text(_isRegister ? 'Daftar Akun' : 'Masuk'),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextButton(
-                    onPressed: _loading
-                        ? null
-                        : () => setState(() {
-                              _isRegister = !_isRegister;
-                              _error = null;
-                            }),
-                    child: Text(
-                      _isRegister
-                          ? 'Sudah punya akun? Masuk'
-                          : 'Belum punya akun? Daftar sekarang',
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
