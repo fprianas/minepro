@@ -9,6 +9,7 @@ import (
 	"github.com/fprianas/minepro/backend/internal/handlers"
 	"github.com/fprianas/minepro/backend/internal/mailer"
 	"github.com/fprianas/minepro/backend/internal/middleware"
+	"github.com/fprianas/minepro/backend/internal/push"
 	"github.com/fprianas/minepro/backend/internal/storage"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -16,7 +17,7 @@ import (
 )
 
 // NewRouter builds the Gin engine with all MinePro MVP routes and middleware.
-func NewRouter(cfg *config.Config, db *pgxpool.Pool, rdb *redis.Client, st storage.ObjectStorage, ml *mailer.BrevoMailer, chatHub *chat.Hub) *gin.Engine {
+func NewRouter(cfg *config.Config, db *pgxpool.Pool, rdb *redis.Client, st storage.ObjectStorage, ml *mailer.BrevoMailer, chatHub *chat.Hub, fcm *push.FCMClient) *gin.Engine {
 	if cfg.Env == "production" {
 		gin.SetMode(gin.ReleaseMode)
 	}
@@ -27,10 +28,11 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool, rdb *redis.Client, st stora
 	healthHandler := handlers.NewHealthHandler(db, rdb, st)
 	authHandler := handlers.NewAuthHandler(db, cfg, ml)
 	userHandler := handlers.NewUserHandler(db)
-	friendHandler := handlers.NewFriendHandler(db)
-	postHandler := handlers.NewPostHandler(db)
+	friendHandler := handlers.NewFriendHandler(db, fcm)
+	postHandler := handlers.NewPostHandler(db, fcm)
 	mediaHandler := handlers.NewMediaHandler(st, cfg)
-	chatHandler := handlers.NewChatHandler(db, cfg, chatHub)
+	chatHandler := handlers.NewChatHandler(db, cfg, chatHub, fcm)
+	notifHandler := handlers.NewNotificationHandler(db)
 
 	r.GET("/health", healthHandler.Check)
 
@@ -89,6 +91,12 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool, rdb *redis.Client, st stora
 			chats.GET("/:friendId/messages", chatHandler.ListMessages)
 			chats.POST("/:friendId/messages", chatHandler.SendMessage)
 			chats.POST("/:friendId/read", chatHandler.MarkRead)
+		}
+
+		notifs := v1.Group("/notifications", middleware.RequireAuth(cfg.JWTSecret))
+		{
+			notifs.POST("/tokens", notifHandler.RegisterToken)
+			notifs.DELETE("/tokens", notifHandler.UnregisterToken)
 		}
 	}
 

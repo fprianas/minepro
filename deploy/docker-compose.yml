@@ -77,6 +77,10 @@ services:
       BREVO_API_KEY: ${BREVO_API_KEY:-}
       EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-noreply@minepro.cloud}
       EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-Mine Pro}
+      FIREBASE_CREDENTIALS_FILE: ${FIREBASE_CREDENTIALS_FILE:-/app/secrets/firebase-service-account.json}
+      FIREBASE_CREDENTIALS_JSON: ${FIREBASE_CREDENTIALS_JSON:-}
+    volumes:
+      - ./secrets:/app/secrets:ro,Z
     ports:
       - "${API_PORT:-8080}:8080"
 

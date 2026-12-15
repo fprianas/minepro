@@ -14,6 +14,7 @@ import (
 	"github.com/fprianas/minepro/backend/internal/config"
 	"github.com/fprianas/minepro/backend/internal/database"
 	"github.com/fprianas/minepro/backend/internal/mailer"
+	"github.com/fprianas/minepro/backend/internal/push"
 	"github.com/fprianas/minepro/backend/internal/server"
 	"github.com/fprianas/minepro/backend/internal/storage"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -74,8 +75,18 @@ func main() {
 		log.Println("Brevo email verification disabled (BREVO_API_KEY not set)")
 	}
 
+	fcmClient, err := push.NewFCMClient(ctx, cfg.FirebaseCredentialsJSON, cfg.FirebaseCredentialsFile)
+	if err != nil {
+		log.Fatalf("init fcm client: %v", err)
+	}
+	if fcmClient.Enabled() {
+		log.Printf("FCM push notifications enabled (project: %s)", fcmClient.ProjectID())
+	} else {
+		log.Println("FCM push notifications disabled (Firebase credentials not configured)")
+	}
+
 	chatHub := chat.NewHub()
-	router := server.NewRouter(cfg, dbPool, rdb, minioStore, brevoMailer, chatHub)
+	router := server.NewRouter(cfg, dbPool, rdb, minioStore, brevoMailer, chatHub, fcmClient)
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           router,

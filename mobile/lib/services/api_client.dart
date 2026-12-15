@@ -553,4 +553,28 @@ class ApiClient {
     );
     _decodeResponse(res);
   }
+
+  Future<void> registerPushToken({
+    required String token,
+    required String platform,
+  }) async {
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/notifications/tokens'),
+      headers: _headers(),
+      body: jsonEncode({
+        'token': token,
+        'platform': platform,
+      }),
+    );
+    _decodeResponse(res);
+  }
+
+  Future<void> unregisterPushToken(String token) async {
+    final res = await http.delete(
+      Uri.parse('${ApiConfig.baseUrl}/notifications/tokens'),
+      headers: _headers(),
+      body: jsonEncode({'token': token}),
+    );
+    _decodeResponse(res);
+  }
 }

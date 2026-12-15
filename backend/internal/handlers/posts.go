@@ -7,6 +7,7 @@ import (
 
 	"github.com/fprianas/minepro/backend/internal/middleware"
 	"github.com/fprianas/minepro/backend/internal/models"
+	"github.com/fprianas/minepro/backend/internal/push"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -28,12 +29,13 @@ var validVisibilities = map[string]bool{
 
 // PostHandler handles feed, posts, likes, bookmarks, and comments.
 type PostHandler struct {
-	db *pgxpool.Pool
+	db  *pgxpool.Pool
+	fcm *push.FCMClient
 }
 
 // NewPostHandler constructs a PostHandler.
-func NewPostHandler(db *pgxpool.Pool) *PostHandler {
-	return &PostHandler{db: db}
+func NewPostHandler(db *pgxpool.Pool, fcm *push.FCMClient) *PostHandler {
+	return &PostHandler{db: db, fcm: fcm}
 }
 
 type createPostRequest struct {
@@ -587,6 +589,18 @@ func (h *PostHandler) CreateComment(c *gin.Context) {
 	if err != nil {
 		serverError(c, err)
 		return
+	}
+
+	if h.fcm != nil && h.fcm.Enabled() {
+		var postAuthorID uuid.UUID
+		if err := h.db.QueryRow(c.Request.Context(),
+			`SELECT author_id FROM posts WHERE id = $1`, postID,
+		).Scan(&postAuthorID); err == nil && postAuthorID != uid {
+			h.fcm.SendAsync(h.db, postAuthorID, "Komentar baru dari "+cm.Author.FullName, cm.Content, map[string]string{
+				"type":    "post_comment",
+				"post_id": postID.String(),
+			})
+		}
 	}
 
 	c.JSON(http.StatusCreated, gin.H{"comment": cm})

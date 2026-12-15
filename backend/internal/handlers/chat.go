@@ -11,6 +11,7 @@ import (
 	"github.com/fprianas/minepro/backend/internal/config"
 	"github.com/fprianas/minepro/backend/internal/middleware"
 	"github.com/fprianas/minepro/backend/internal/models"
+	"github.com/fprianas/minepro/backend/internal/push"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
@@ -28,11 +29,12 @@ type ChatHandler struct {
 	db  *pgxpool.Pool
 	cfg *config.Config
 	hub *chat.Hub
+	fcm *push.FCMClient
 }
 
 // NewChatHandler constructs a ChatHandler.
-func NewChatHandler(db *pgxpool.Pool, cfg *config.Config, hub *chat.Hub) *ChatHandler {
-	return &ChatHandler{db: db, cfg: cfg, hub: hub}
+func NewChatHandler(db *pgxpool.Pool, cfg *config.Config, hub *chat.Hub, fcm *push.FCMClient) *ChatHandler {
+	return &ChatHandler{db: db, cfg: cfg, hub: hub, fcm: fcm}
 }
 
 type sendMessageRequest struct {
@@ -273,6 +275,23 @@ func (h *ChatHandler) SendMessage(c *gin.Context) {
 	}
 	h.hub.SendToUser(friendID, event)
 	h.hub.SendToUser(uid, event)
+
+	if h.fcm != nil && h.fcm.Enabled() {
+		var senderName, senderUsername string
+		if nameErr := h.db.QueryRow(c.Request.Context(),
+			`SELECT full_name, username FROM users WHERE id = $1`, uid,
+		).Scan(&senderName, &senderUsername); nameErr == nil {
+			preview := msg.Body
+			if preview == "" {
+				preview = "Mengirim foto"
+			}
+			h.fcm.SendAsync(h.db, friendID, senderName, preview, map[string]string{
+				"type":            "new_message",
+				"friend_id":       uid.String(),
+				"sender_username": senderUsername,
+			})
+		}
+	}
 
 	c.JSON(http.StatusCreated, gin.H{"message": msg})
 }

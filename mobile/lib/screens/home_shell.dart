@@ -9,11 +9,12 @@ import 'package:minepro_app/screens/feed_screen.dart';
 import 'package:minepro_app/screens/profile_screen.dart';
 import 'package:minepro_app/services/api_client.dart';
 import 'package:minepro_app/services/chat_socket.dart';
+import 'package:minepro_app/services/push_service.dart';
 
 class HomeShell extends StatefulWidget {
   final ApiClient api;
   final UserProfile currentUser;
-  final VoidCallback onLogout;
+  final Future<void> Function() onLogout;
   final void Function(UserProfile updated) onProfileUpdated;
 
   const HomeShell({
@@ -32,12 +33,29 @@ class _HomeShellState extends State<HomeShell> {
   int _tabIndex = 0;
   int _unreadChatCount = 0;
   late final ChatSocketService _chatSocket;
+  late final PushService _pushService;
   StreamSubscription<Map<String, dynamic>>? _wsSub;
 
   @override
   void initState() {
     super.initState();
     _chatSocket = ChatSocketService(widget.api)..connect();
+    _pushService = PushService(widget.api)
+      ..init(
+        onForegroundMessage: (title, body, data) {
+          if (!mounted) return;
+          if (data['type'] == 'new_message' && _tabIndex == 1) {
+            // Already viewing Chat tab; badge/list updates live via WebSocket.
+            return;
+          }
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(body.isEmpty ? title : '$title: $body'),
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        },
+      );
     _refreshUnreadCount();
     _wsSub = _chatSocket.events.listen((event) {
       final type = event['type'];
@@ -51,6 +69,7 @@ class _HomeShellState extends State<HomeShell> {
   void dispose() {
     _wsSub?.cancel();
     _chatSocket.dispose();
+    _pushService.dispose();
     super.dispose();
   }
 
@@ -97,7 +116,10 @@ class _HomeShellState extends State<HomeShell> {
         api: widget.api,
         currentUser: widget.currentUser,
         chatSocket: _chatSocket,
-        onLogout: widget.onLogout,
+        onLogout: () async {
+          await _pushService.unregister();
+          await widget.onLogout();
+        },
         onProfileUpdated: widget.onProfileUpdated,
       ),
     ];

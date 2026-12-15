@@ -11,4 +11,5 @@ require (
 	github.com/minio/minio-go/v7 v7.4.1
 	github.com/redis/go-redis/v9 v9.24.1
 	golang.org/x/crypto v0.61.0
+	golang.org/x/oauth2 v0.38.0
 )

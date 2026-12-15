@@ -58,6 +58,7 @@ Aplikasi sosial media & jejaring profesional pekerja tambang (**Flutter** + **Go
 - `GET /api/v1/chats` — Daftar percakapan (khusus teman yang disetujui) + jumlah belum dibaca.
 - `GET|POST /api/v1/chats/:friendId/messages` — Riwayat & kirim pesan chat (khusus teman).
 - `POST /api/v1/chats/:friendId/read` — Tandai pesan sudah dibaca (centang biru).
+- `POST|DELETE /api/v1/notifications/tokens` — Registrasi / hapus token FCM perangkat.
 
 ## Menjalankan Aplikasi Flutter (`mobile/`)
 

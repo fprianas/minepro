@@ -1,6 +1,9 @@
-# Environment files
+# Environment & secret files
 .env
 deploy/.env
+deploy/secrets/
+mobile/android/app/google-services.json
+mobile/ios/Runner/GoogleService-Info.plist
 
 # OS & editor files
 .DS_Store

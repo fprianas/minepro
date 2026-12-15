@@ -9,6 +9,7 @@ echo "==> Pulling latest changes from Git..."
 git pull --ff-only
 
 cd "$SCRIPT_DIR"
+mkdir -p "$SCRIPT_DIR/secrets"
 if [ ! -f .env ]; then
   echo "==> Creating deploy/.env from .env.example (please review secrets!)..."
   cp .env.example .env

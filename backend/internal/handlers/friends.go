@@ -5,6 +5,7 @@ import (
 
 	"github.com/fprianas/minepro/backend/internal/middleware"
 	"github.com/fprianas/minepro/backend/internal/models"
+	"github.com/fprianas/minepro/backend/internal/push"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -13,12 +14,13 @@ import (
 
 // FriendHandler manages friend suggestions, friend requests, and accepted friendships.
 type FriendHandler struct {
-	db *pgxpool.Pool
+	db  *pgxpool.Pool
+	fcm *push.FCMClient
 }
 
 // NewFriendHandler constructs a FriendHandler.
-func NewFriendHandler(db *pgxpool.Pool) *FriendHandler {
-	return &FriendHandler{db: db}
+func NewFriendHandler(db *pgxpool.Pool, fcm *push.FCMClient) *FriendHandler {
+	return &FriendHandler{db: db, fcm: fcm}
 }
 
 // Suggestions returns mining workers who are not yet friends or pending with the current user.
@@ -239,6 +241,17 @@ func (h *FriendHandler) SendRequest(c *gin.Context) {
 			serverError(c, insErr)
 			return
 		}
+		if h.fcm != nil && h.fcm.Enabled() {
+			var senderName, senderUsername string
+			if err := h.db.QueryRow(c.Request.Context(),
+				`SELECT full_name, username FROM users WHERE id = $1`, uid,
+			).Scan(&senderName, &senderUsername); err == nil {
+				h.fcm.SendAsync(h.db, targetID, "Permintaan Pertemanan Baru",
+					senderName+" ingin berteman dengan Anda di Mine Pro",
+					map[string]string{"type": "friend_request", "user_id": uid.String(), "username": senderUsername},
+				)
+			}
+		}
 		c.JSON(http.StatusCreated, gin.H{"friendship_status": "pending_sent"})
 		return
 	}
@@ -298,6 +311,18 @@ func (h *FriendHandler) AcceptRequest(c *gin.Context) {
 	if tag.RowsAffected() == 0 {
 		respondError(c, http.StatusNotFound, "pending friend request not found")
 		return
+	}
+
+	if h.fcm != nil && h.fcm.Enabled() {
+		var accepterName, accepterUsername string
+		if err := h.db.QueryRow(c.Request.Context(),
+			`SELECT full_name, username FROM users WHERE id = $1`, uid,
+		).Scan(&accepterName, &accepterUsername); err == nil {
+			h.fcm.SendAsync(h.db, requesterID, "Pertemanan Disetujui",
+				accepterName+" menerima permintaan teman Anda. Sekarang kalian bisa saling chat & lihat feed!",
+				map[string]string{"type": "friend_accepted", "user_id": uid.String(), "username": accepterUsername},
+			)
+		}
 	}
 
 	c.JSON(http.StatusOK, gin.H{"friendship_status": "accepted"})
