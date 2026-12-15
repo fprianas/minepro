@@ -86,10 +86,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
           children: [
             MineProLogo(size: 34),
             SizedBox(width: 10),
-            Text(
-              'Mine Pro Chat',
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
-            ),
+            Text('Mine Pro Chat'),
           ],
         ),
         actions: [
@@ -103,13 +100,18 @@ class _ChatsScreenState extends State<ChatsScreen> {
       body: Column(
         children: [
           Container(
-            color: MineProColors.cardDark,
+            decoration: const BoxDecoration(
+              color: MineProColors.surfaceDark,
+              border: Border(
+                bottom: BorderSide(color: MineProColors.borderSubtle),
+              ),
+            ),
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
             child: TextField(
               controller: _searchController,
               onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
               decoration: const InputDecoration(
-                hintText: 'Cari teman untuk chat...',
+                hintText: 'Cari teman atau site untuk chat...',
                 prefixIcon: Icon(Icons.search_rounded),
                 isDense: true,
               ),
@@ -155,38 +157,52 @@ class _ChatsScreenState extends State<ChatsScreen> {
                   return Center(
                     child: Padding(
                       padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.chat_bubble_outline_rounded,
-                            size: 48,
-                            color: MineProColors.brandGold,
+                      child: Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(22),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: MineProColors.brandGold
+                                      .withValues(alpha: 0.14),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.chat_bubble_outline_rounded,
+                                  size: 38,
+                                  color: MineProColors.brandGold,
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              const Text(
+                                'Belum ada teman untuk di-chat',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 15.5,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              const Text(
+                                'Fitur chat khusus untuk teman yang sudah saling menyetujui. Tambahkan teman dulu dari menu Teman.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: MineProColors.textSecondary,
+                                  fontSize: 13,
+                                  height: 1.4,
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              FilledButton.icon(
+                                onPressed: widget.onOpenFriendsTab,
+                                icon: const Icon(Icons.person_add_alt_1_rounded),
+                                label: const Text('Cari & Tambah Teman'),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 12),
-                          const Text(
-                            'Belum ada teman untuk di-chat',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15.5,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          const Text(
-                            'Fitur chat khusus untuk teman yang sudah saling menyetujui. Tambahkan teman dulu dari menu Teman.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: MineProColors.textSecondary,
-                              fontSize: 13,
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          FilledButton.icon(
-                            onPressed: widget.onOpenFriendsTab,
-                            icon: const Icon(Icons.person_add_alt_1_rounded),
-                            label: const Text('Cari & Tambah Teman'),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   );
@@ -207,7 +223,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                     itemCount: filtered.length,
                     separatorBuilder: (_, _) => const Divider(
                       height: 1,
-                      indent: 72,
+                      indent: 76,
                     ),
                     itemBuilder: (_, index) {
                       final thread = filtered[index];
@@ -220,22 +236,13 @@ class _ChatsScreenState extends State<ChatsScreen> {
                       return ListTile(
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 14,
-                          vertical: 4,
+                          vertical: 6,
                         ),
-                        leading: CircleAvatar(
+                        leading: MineProAvatar(
+                          fullName: friend.fullName,
+                          avatarUrl: friend.avatarUrl,
                           radius: 24,
-                          backgroundColor:
-                              MineProColors.brandGold.withValues(alpha: 0.2),
-                          child: Text(
-                            friend.fullName.isNotEmpty
-                                ? friend.fullName[0].toUpperCase()
-                                : 'M',
-                            style: const TextStyle(
-                              color: MineProColors.brandGold,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 18,
-                            ),
-                          ),
+                          showBorder: thread.unreadCount > 0,
                         ),
                         title: Row(
                           children: [
@@ -246,6 +253,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w700,
+                                  fontSize: 15,
                                 ),
                               ),
                             ),
@@ -274,7 +282,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                                   Icons.done_all_rounded,
                                   size: 15,
                                   color: last.readAt != null
-                                      ? const Color(0xFF53BDEB)
+                                      ? MineProColors.readBlue
                                       : MineProColors.textSecondary,
                                 ),
                                 const SizedBox(width: 4),
@@ -284,8 +292,13 @@ class _ChatsScreenState extends State<ChatsScreen> {
                                   preview,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: MineProColors.textSecondary,
+                                  style: TextStyle(
+                                    color: thread.unreadCount > 0
+                                        ? MineProColors.textPrimary
+                                        : MineProColors.textSecondary,
+                                    fontWeight: thread.unreadCount > 0
+                                        ? FontWeight.w500
+                                        : FontWeight.w400,
                                     fontSize: 13,
                                   ),
                                 ),
@@ -294,8 +307,8 @@ class _ChatsScreenState extends State<ChatsScreen> {
                                 const SizedBox(width: 8),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
-                                    vertical: 2,
+                                    horizontal: 8,
+                                    vertical: 3,
                                   ),
                                   decoration: BoxDecoration(
                                     color: MineProColors.brandGold,

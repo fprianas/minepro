@@ -20,6 +20,7 @@ class AuthScreen extends StatefulWidget {
 
 class _AuthScreenState extends State<AuthScreen> {
   bool _isRegister = false;
+  bool _obscurePassword = true;
   bool _loading = false;
   String? _error;
   String? _infoMessage;
@@ -154,22 +155,79 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: MineProColors.surfaceDark,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: MineProColors.borderSubtle),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              Color(0xFF0E1B24),
+              MineProColors.canvasDark,
+              Color(0xFF080F14),
+            ],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ),
+        ),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: Column(
+                  children: [
+                    const MineProLogo(size: 80, showGlow: true),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Mine Pro',
+                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.5,
+                            color: MineProColors.textPrimary,
+                          ),
+                    ),
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: MineProColors.brandGold.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: MineProColors.brandGold.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: const Text(
+                        'Jaringan Profesional Pekerja Tambang',
+                        style: TextStyle(
+                          color: MineProColors.brandGoldSoft,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+                    Container(
+                      padding: const EdgeInsets.all(22),
+                      decoration: BoxDecoration(
+                        color: MineProColors.surfaceDark,
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(color: MineProColors.borderSubtle),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.35),
+                            blurRadius: 24,
+                            offset: const Offset(0, 12),
+                          ),
+                        ],
+                      ),
+                      child: _pendingVerifyEmail != null
+                          ? _buildVerifyView(context)
+                          : _buildAuthForm(context),
+                    ),
+                  ],
                 ),
-                child: _pendingVerifyEmail != null
-                    ? _buildVerifyView(context)
-                    : _buildAuthForm(context),
               ),
             ),
           ),
@@ -182,28 +240,36 @@ class _AuthScreenState extends State<AuthScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Center(
-          child: Icon(
-            Icons.mark_email_read_outlined,
-            size: 60,
-            color: MineProColors.brandGold,
+        Center(
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: MineProColors.brandGold.withValues(alpha: 0.14),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.mark_email_read_outlined,
+              size: 40,
+              color: MineProColors.brandGold,
+            ),
           ),
         ),
         const SizedBox(height: 14),
         Text(
           'Verifikasi Email',
           textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.w800,
               ),
         ),
         const SizedBox(height: 6),
         Text(
-          'Masukkan kode 6 digit yang dikirim ke:\n$_pendingVerifyEmail',
+          'Masukkan kode 6 digit yang kami kirim ke\n$_pendingVerifyEmail',
           textAlign: TextAlign.center,
           style: const TextStyle(
             color: MineProColors.textSecondary,
             fontSize: 13.5,
+            height: 1.4,
           ),
         ),
         const SizedBox(height: 20),
@@ -213,30 +279,30 @@ class _AuthScreenState extends State<AuthScreen> {
           maxLength: 6,
           textAlign: TextAlign.center,
           style: const TextStyle(
-            fontSize: 22,
-            letterSpacing: 8,
-            fontWeight: FontWeight.w700,
+            fontSize: 24,
+            letterSpacing: 10,
+            fontWeight: FontWeight.w800,
           ),
           decoration: const InputDecoration(
-            labelText: 'Kode OTP 6 Digit',
+            hintText: '••••••',
             counterText: '',
           ),
         ),
         if (_infoMessage != null) ...[
           const SizedBox(height: 12),
           Container(
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: MineProColors.brandGold.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(10),
+              color: MineProColors.brandGold.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: MineProColors.brandGold.withValues(alpha: 0.5),
+                color: MineProColors.brandGold.withValues(alpha: 0.45),
               ),
             ),
             child: Text(
               _infoMessage!,
               style: const TextStyle(
-                color: MineProColors.brandGold,
+                color: MineProColors.brandGoldSoft,
                 fontSize: 13,
               ),
             ),
@@ -291,29 +357,47 @@ class _AuthScreenState extends State<AuthScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Center(child: MineProLogo(size: 72)),
-        const SizedBox(height: 14),
-        Text(
-          'Mine Pro',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.w800,
-                color: MineProColors.textPrimary,
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: MineProColors.canvasDark,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: MineProColors.borderSubtle),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: _SegmentButton(
+                  label: 'Masuk',
+                  selected: !_isRegister,
+                  onTap: _loading
+                      ? null
+                      : () => setState(() {
+                            _isRegister = false;
+                            _error = null;
+                          }),
+                ),
               ),
-        ),
-        const SizedBox(height: 4),
-        const Text(
-          'Jejaring Sosial & Kolaborasi Pekerja Tambang',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: MineProColors.textSecondary,
-            fontSize: 13.5,
+              Expanded(
+                child: _SegmentButton(
+                  label: 'Daftar Akun',
+                  selected: _isRegister,
+                  onTap: _loading
+                      ? null
+                      : () => setState(() {
+                            _isRegister = true;
+                            _error = null;
+                          }),
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 20),
         if (_isRegister) ...[
           TextField(
             controller: _fullNameController,
+            textCapitalization: TextCapitalization.words,
             decoration: const InputDecoration(
               labelText: 'Nama Lengkap',
               prefixIcon: Icon(Icons.person_outline_rounded),
@@ -323,7 +407,7 @@ class _AuthScreenState extends State<AuthScreen> {
           TextField(
             controller: _usernameController,
             decoration: const InputDecoration(
-              labelText: 'Username (huruf kecil/angka/_)',
+              labelText: 'Username (huruf kecil, angka, _)',
               prefixIcon: Icon(Icons.alternate_email_rounded),
             ),
           ),
@@ -332,11 +416,20 @@ class _AuthScreenState extends State<AuthScreen> {
             controller: _emailController,
             keyboardType: TextInputType.emailAddress,
             decoration: const InputDecoration(
-              labelText: 'Email',
+              labelText: 'Email Aktif (untuk OTP)',
               prefixIcon: Icon(Icons.email_outlined),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
+          const Text(
+            'Info Pekerjaan Tambang (Opsional)',
+            style: TextStyle(
+              color: MineProColors.textSecondary,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
           TextField(
             controller: _jobTitleController,
             decoration: const InputDecoration(
@@ -345,20 +438,28 @@ class _AuthScreenState extends State<AuthScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          TextField(
-            controller: _companyController,
-            decoration: const InputDecoration(
-              labelText: 'Perusahaan (opsional)',
-              prefixIcon: Icon(Icons.business_outlined),
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _siteController,
-            decoration: const InputDecoration(
-              labelText: 'Lokasi Site (misal: Sangatta, Kaltim)',
-              prefixIcon: Icon(Icons.location_on_outlined),
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _companyController,
+                  decoration: const InputDecoration(
+                    labelText: 'Perusahaan',
+                    prefixIcon: Icon(Icons.business_outlined),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextField(
+                  controller: _siteController,
+                  decoration: const InputDecoration(
+                    labelText: 'Lokasi Site',
+                    prefixIcon: Icon(Icons.location_on_outlined),
+                  ),
+                ),
+              ),
+            ],
           ),
         ] else ...[
           TextField(
@@ -372,10 +473,19 @@ class _AuthScreenState extends State<AuthScreen> {
         const SizedBox(height: 12),
         TextField(
           controller: _passwordController,
-          obscureText: true,
-          decoration: const InputDecoration(
+          obscureText: _obscurePassword,
+          decoration: InputDecoration(
             labelText: 'Password (min. 8 karakter)',
-            prefixIcon: Icon(Icons.lock_outline_rounded),
+            prefixIcon: const Icon(Icons.lock_outline_rounded),
+            suffixIcon: IconButton(
+              onPressed: () =>
+                  setState(() => _obscurePassword = !_obscurePassword),
+              icon: Icon(
+                _obscurePassword
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+              ),
+            ),
           ),
         ),
         if (_error != null) ...[
@@ -396,24 +506,48 @@ class _AuthScreenState extends State<AuthScreen> {
                       color: MineProColors.canvasDark,
                     ),
                   )
-                : Text(_isRegister ? 'Daftar Akun' : 'Masuk'),
-          ),
-        ),
-        const SizedBox(height: 10),
-        TextButton(
-          onPressed: _loading
-              ? null
-              : () => setState(() {
-                    _isRegister = !_isRegister;
-                    _error = null;
-                  }),
-          child: Text(
-            _isRegister
-                ? 'Sudah punya akun? Masuk'
-                : 'Belum punya akun? Daftar sekarang',
+                : Text(_isRegister ? 'Daftar & Kirim OTP' : 'Masuk ke Mine Pro'),
           ),
         ),
       ],
+    );
+  }
+}
+
+class _SegmentButton extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  const _SegmentButton({
+    required this.label,
+    required this.selected,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? MineProColors.brandGold : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 13.5,
+            color: selected
+                ? MineProColors.canvasDark
+                : MineProColors.textSecondary,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -426,20 +560,32 @@ class _ErrorBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: MineProColors.brandRed.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: MineProColors.brandRed.withValues(alpha: 0.5),
         ),
       ),
-      child: Text(
-        message,
-        style: const TextStyle(
-          color: Color(0xFFFCA5A5),
-          fontSize: 13,
-        ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.error_outline_rounded,
+            size: 18,
+            color: Color(0xFFFCA5A5),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(
+                color: Color(0xFFFCA5A5),
+                fontSize: 13,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

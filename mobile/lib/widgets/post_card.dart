@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:minepro_app/models/models.dart';
 import 'package:minepro_app/services/api_client.dart';
 import 'package:minepro_app/theme/minepro_theme.dart';
+import 'package:minepro_app/widgets/minepro_logo.dart';
 
 String formatRelativeTime(DateTime dt) {
   final diff = DateTime.now().difference(dt);
@@ -12,18 +13,18 @@ String formatRelativeTime(DateTime dt) {
   return '${dt.day}/${dt.month}/${dt.year}';
 }
 
-(String, Color) categoryMeta(String category) {
+(String, Color, IconData) categoryMeta(String category) {
   switch (category) {
     case 'safety_k3':
-      return ('Safety / K3', MineProColors.brandRed);
+      return ('Safety / K3', MineProColors.brandRed, Icons.health_and_safety_rounded);
     case 'heavy_equipment':
-      return ('Alat Berat', MineProColors.brandGold);
+      return ('Alat Berat', MineProColors.brandGold, Icons.precision_manufacturing_rounded);
     case 'mining_ops':
-      return ('Mining Ops', const Color(0xFF14B8A6));
+      return ('Mining Ops', const Color(0xFF14B8A6), Icons.terrain_rounded);
     case 'career':
-      return ('Karier', const Color(0xFF38BDF8));
+      return ('Karier', const Color(0xFF38BDF8), Icons.work_outline_rounded);
     default:
-      return ('Diskusi', MineProColors.textSecondary);
+      return ('Diskusi', MineProColors.textSecondary, Icons.forum_outlined);
   }
 }
 
@@ -49,12 +50,12 @@ class PostCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (catLabel, catColor) = categoryMeta(post.category);
+    final (catLabel, catColor, catIcon) = categoryMeta(post.category);
     final isMine = post.author.id == currentUserId;
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(15),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -63,26 +64,14 @@ class PostCard extends StatelessWidget {
               children: [
                 GestureDetector(
                   onTap: onTapAuthor,
-                  child: CircleAvatar(
-                    radius: 20,
-                    backgroundColor: MineProColors.brandGold.withValues(alpha: 0.2),
-                    backgroundImage: post.author.avatarUrl.isNotEmpty
-                        ? NetworkImage(post.author.avatarUrl)
-                        : null,
-                    child: post.author.avatarUrl.isEmpty
-                        ? Text(
-                            post.author.fullName.isNotEmpty
-                                ? post.author.fullName[0].toUpperCase()
-                                : 'M',
-                            style: const TextStyle(
-                              color: MineProColors.brandGold,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          )
-                        : null,
+                  child: MineProAvatar(
+                    fullName: post.author.fullName,
+                    avatarUrl: post.author.avatarUrl,
+                    radius: 21,
+                    showBorder: post.author.isVerified,
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 11),
                 Expanded(
                   child: GestureDetector(
                     onTap: onTapAuthor,
@@ -120,42 +109,59 @@ class PostCard extends StatelessWidget {
                           ],
                         ),
                         const SizedBox(height: 2),
-                        Text(
-                          [
-                            '@${post.author.username}',
-                            if (post.author.jobTitle.isNotEmpty)
-                              post.author.jobTitle,
-                            if (post.locationTag.isNotEmpty)
-                              post.locationTag
-                            else if (post.author.siteLocation.isNotEmpty)
-                              post.author.siteLocation,
-                          ].join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: MineProColors.textSecondary,
-                            fontSize: 12,
-                          ),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                [
+                                  '@${post.author.username}',
+                                  if (post.author.jobTitle.isNotEmpty)
+                                    post.author.jobTitle,
+                                ].join(' · '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: MineProColors.textSecondary,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Icon(
+                              post.visibility == 'public'
+                                  ? Icons.public_rounded
+                                  : Icons.group_rounded,
+                              size: 13,
+                              color: MineProColors.textSecondary,
+                            ),
+                          ],
                         ),
                       ],
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                   decoration: BoxDecoration(
-                    color: catColor.withValues(alpha: 0.16),
+                    color: catColor.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: catColor.withValues(alpha: 0.45)),
+                    border: Border.all(color: catColor.withValues(alpha: 0.4)),
                   ),
-                  child: Text(
-                    catLabel,
-                    style: TextStyle(
-                      color: catColor,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(catIcon, size: 13, color: catColor),
+                      const SizedBox(width: 4),
+                      Text(
+                        catLabel,
+                        style: TextStyle(
+                          color: catColor,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 if (isMine && onDelete != null)
@@ -177,39 +183,70 @@ class PostCard extends StatelessWidget {
                   ),
               ],
             ),
+            if (post.locationTag.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.location_on_outlined,
+                    size: 14,
+                    color: MineProColors.brandGold,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    post.locationTag,
+                    style: const TextStyle(
+                      color: MineProColors.brandGoldSoft,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ],
             if (post.content.isNotEmpty) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 11),
               Text(
                 post.content,
-                style: const TextStyle(fontSize: 14.5, height: 1.42),
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  height: 1.48,
+                  color: MineProColors.textPrimary,
+                ),
               ),
             ],
             if (post.mediaUrls.isNotEmpty) ...[
               const SizedBox(height: 12),
               GestureDetector(
                 onTap: () => _showImagePreview(context, post.mediaUrls.first),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: AspectRatio(
-                    aspectRatio: 16 / 10,
-                    child: Image.network(
-                      post.mediaUrls.first,
-                      fit: BoxFit.cover,
-                      loadingBuilder: (context, child, progress) {
-                        if (progress == null) return child;
-                        return Container(
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: MineProColors.borderSubtle),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(11),
+                    child: AspectRatio(
+                      aspectRatio: 16 / 10,
+                      child: Image.network(
+                        post.mediaUrls.first,
+                        fit: BoxFit.cover,
+                        loadingBuilder: (context, child, progress) {
+                          if (progress == null) return child;
+                          return Container(
+                            color: MineProColors.cardDark,
+                            child: const Center(
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          );
+                        },
+                        errorBuilder: (_, _, _) => Container(
                           color: MineProColors.cardDark,
-                          child: const Center(
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                          alignment: Alignment.center,
+                          child: const Text(
+                            'Gagal memuat gambar',
+                            style: TextStyle(color: MineProColors.textSecondary),
                           ),
-                        );
-                      },
-                      errorBuilder: (_, _, _) => Container(
-                        color: MineProColors.cardDark,
-                        alignment: Alignment.center,
-                        child: const Text(
-                          'Gagal memuat gambar',
-                          style: TextStyle(color: MineProColors.textSecondary),
                         ),
                       ),
                     ),
@@ -217,7 +254,7 @@ class PostCard extends StatelessWidget {
                 ),
               ),
             ],
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             const Divider(height: 12),
             Row(
               children: [
@@ -229,9 +266,12 @@ class PostCard extends StatelessWidget {
                   color: post.isLiked
                       ? MineProColors.brandRed
                       : MineProColors.textSecondary,
+                  activeBg: post.isLiked
+                      ? MineProColors.brandRed.withValues(alpha: 0.12)
+                      : null,
                   onTap: onToggleLike,
                 ),
-                const SizedBox(width: 16),
+                const SizedBox(width: 10),
                 _ActionChip(
                   icon: Icons.chat_bubble_outline_rounded,
                   label: '${post.commentsCount}',
@@ -291,12 +331,14 @@ class _ActionChip extends StatelessWidget {
   final IconData icon;
   final String label;
   final Color color;
+  final Color? activeBg;
   final VoidCallback onTap;
 
   const _ActionChip({
     required this.icon,
     required this.label,
     required this.color,
+    this.activeBg,
     required this.onTap,
   });
 
@@ -305,18 +347,22 @@ class _ActionChip extends StatelessWidget {
     return InkWell(
       borderRadius: BorderRadius.circular(20),
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        decoration: BoxDecoration(
+          color: activeBg ?? MineProColors.cardDark,
+          borderRadius: BorderRadius.circular(20),
+        ),
         child: Row(
           children: [
-            Icon(icon, size: 19, color: color),
+            Icon(icon, size: 17, color: color),
             const SizedBox(width: 6),
             Text(
               label,
               style: TextStyle(
                 color: color,
                 fontWeight: FontWeight.w600,
-                fontSize: 13,
+                fontSize: 12.5,
               ),
             ),
           ],
@@ -341,7 +387,7 @@ Future<void> showCommentsSheet({
     isScrollControlled: true,
     backgroundColor: MineProColors.surfaceDark,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setSheetState) => DraggableScrollableSheet(
@@ -370,7 +416,7 @@ Future<void> showCommentsSheet({
               Text(
                 'Komentar',
                 style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w700,
                     ),
               ),
               const SizedBox(height: 8),
@@ -405,18 +451,10 @@ Future<void> showCommentsSheet({
                         final cm = items[i];
                         return ListTile(
                           contentPadding: EdgeInsets.zero,
-                          leading: CircleAvatar(
-                            backgroundColor:
-                                MineProColors.brandGold.withValues(alpha: 0.2),
-                            child: Text(
-                              cm.author.fullName.isNotEmpty
-                                  ? cm.author.fullName[0].toUpperCase()
-                                  : 'M',
-                              style: const TextStyle(
-                                color: MineProColors.brandGold,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
+                          leading: MineProAvatar(
+                            fullName: cm.author.fullName,
+                            avatarUrl: cm.author.avatarUrl,
+                            radius: 18,
                           ),
                           title: Row(
                             children: [

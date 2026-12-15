@@ -7,6 +7,7 @@ import 'package:minepro_app/screens/profile_screen.dart';
 import 'package:minepro_app/services/api_client.dart';
 import 'package:minepro_app/services/chat_socket.dart';
 import 'package:minepro_app/theme/minepro_theme.dart';
+import 'package:minepro_app/widgets/minepro_logo.dart';
 
 class ChatRoomScreen extends StatefulWidget {
   final ApiClient api;
@@ -185,6 +186,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             MaterialPageRoute<void>(
               builder: (_) => ProfileScreen(
                 api: widget.api,
+                chatSocket: widget.socket,
                 currentUser: widget.currentUser,
                 username: friend.username,
               ),
@@ -192,31 +194,38 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           ),
           child: Row(
             children: [
-              CircleAvatar(
-                radius: 18,
-                backgroundColor: MineProColors.brandGold.withValues(alpha: 0.2),
-                child: Text(
-                  friend.fullName.isNotEmpty
-                      ? friend.fullName[0].toUpperCase()
-                      : 'M',
-                  style: const TextStyle(
-                    color: MineProColors.brandGold,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
+              MineProAvatar(
+                fullName: friend.fullName,
+                avatarUrl: friend.avatarUrl,
+                radius: 19,
+                showBorder: friend.isVerified,
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      friend.fullName,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            friend.fullName,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        if (friend.isVerified) ...[
+                          const SizedBox(width: 4),
+                          const Icon(
+                            Icons.verified_rounded,
+                            size: 15,
+                            color: MineProColors.brandGold,
+                          ),
+                        ],
+                      ],
                     ),
                     Text(
                       [
@@ -246,123 +255,147 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           ),
         ],
       ),
-      body: Column(
+      body: Stack(
         children: [
-          Expanded(
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : _error != null
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Text(
-                            _error!,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(color: Colors.redAccent),
-                          ),
-                        ),
-                      )
-                    : _messages.isEmpty
+          Positioned.fill(
+            child: CustomPaint(painter: _ChatWallpaperPainter()),
+          ),
+          Column(
+            children: [
+              Expanded(
+                child: _loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : _error != null
                         ? Center(
                             child: Padding(
                               padding: const EdgeInsets.all(24),
                               child: Text(
-                                'Mulai obrolan dengan ${friend.fullName}.\nPesan hanya terlihat oleh kalian berdua.',
+                                _error!,
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(
+                                style: const TextStyle(color: Colors.redAccent),
+                              ),
+                            ),
+                          )
+                        : _messages.isEmpty
+                            ? Center(
+                                child: Container(
+                                  margin: const EdgeInsets.all(24),
+                                  padding: const EdgeInsets.all(18),
+                                  decoration: BoxDecoration(
+                                    color: MineProColors.surfaceDark
+                                        .withValues(alpha: 0.9),
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(
+                                      color: MineProColors.borderSubtle,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    'Mulai obrolan dengan ${friend.fullName}.\nPesan hanya terlihat oleh kalian berdua.',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: MineProColors.textSecondary,
+                                      height: 1.4,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            : ListView.builder(
+                                reverse: true,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 12,
+                                ),
+                                itemCount: _messages.length,
+                                itemBuilder: (_, index) {
+                                  final msg = _messages[index];
+                                  final isMe =
+                                      msg.senderId == widget.currentUser.id;
+                                  return _WhatsAppBubble(
+                                    message: msg,
+                                    isMe: isMe,
+                                    timeText: _formatClock(msg.createdAt),
+                                  );
+                                },
+                              ),
+              ),
+              SafeArea(
+                top: false,
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                  decoration: const BoxDecoration(
+                    color: MineProColors.surfaceDark,
+                    border: Border(
+                      top: BorderSide(color: MineProColors.borderSubtle),
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: MineProColors.cardDark,
+                            borderRadius: BorderRadius.circular(24),
+                            border:
+                                Border.all(color: MineProColors.borderSubtle),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              IconButton(
+                                tooltip: 'Kirim foto',
+                                onPressed: _sending ? null : _sendPhoto,
+                                icon: const Icon(
+                                  Icons.photo_camera_outlined,
                                   color: MineProColors.textSecondary,
                                 ),
                               ),
-                            ),
-                          )
-                        : ListView.builder(
-                            reverse: true,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 12,
-                            ),
-                            itemCount: _messages.length,
-                            itemBuilder: (_, index) {
-                              final msg = _messages[index];
-                              final isMe =
-                                  msg.senderId == widget.currentUser.id;
-                              return _WhatsAppBubble(
-                                message: msg,
-                                isMe: isMe,
-                                timeText: _formatClock(msg.createdAt),
-                              );
-                            },
-                          ),
-          ),
-          SafeArea(
-            top: false,
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-              color: MineProColors.surfaceDark,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: MineProColors.cardDark,
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: MineProColors.borderSubtle),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          IconButton(
-                            tooltip: 'Kirim foto',
-                            onPressed: _sending ? null : _sendPhoto,
-                            icon: const Icon(
-                              Icons.photo_camera_outlined,
-                              color: MineProColors.textSecondary,
-                            ),
-                          ),
-                          Expanded(
-                            child: TextField(
-                              controller: _textController,
-                              minLines: 1,
-                              maxLines: 5,
-                              textCapitalization: TextCapitalization.sentences,
-                              decoration: const InputDecoration(
-                                hintText: 'Ketik pesan...',
-                                border: InputBorder.none,
-                                enabledBorder: InputBorder.none,
-                                focusedBorder: InputBorder.none,
-                                filled: false,
-                                contentPadding: EdgeInsets.symmetric(
-                                  vertical: 12,
-                                  horizontal: 4,
+                              Expanded(
+                                child: TextField(
+                                  controller: _textController,
+                                  minLines: 1,
+                                  maxLines: 5,
+                                  textCapitalization:
+                                      TextCapitalization.sentences,
+                                  decoration: const InputDecoration(
+                                    hintText: 'Ketik pesan...',
+                                    border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
+                                    filled: false,
+                                    contentPadding: EdgeInsets.symmetric(
+                                      vertical: 12,
+                                      horizontal: 4,
+                                    ),
+                                  ),
+                                  onSubmitted: (_) => _sendText(),
                                 ),
                               ),
-                              onSubmitted: (_) => _sendText(),
-                            ),
+                              const SizedBox(width: 8),
+                            ],
                           ),
-                          const SizedBox(width: 8),
-                        ],
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 8),
+                      FloatingActionButton.small(
+                        heroTag: 'send_chat_btn',
+                        onPressed: _sending ? null : _sendText,
+                        child: _sending
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: MineProColors.canvasDark,
+                                ),
+                              )
+                            : const Icon(Icons.send_rounded),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  FloatingActionButton.small(
-                    heroTag: 'send_chat_btn',
-                    onPressed: _sending ? null : _sendText,
-                    child: _sending
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: MineProColors.canvasDark,
-                            ),
-                          )
-                        : const Icon(Icons.send_rounded),
-                  ),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
         ],
       ),
@@ -384,7 +417,7 @@ class _WhatsAppBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bubbleColor =
-        isMe ? const Color(0xFF005C4B) : MineProColors.cardDark;
+        isMe ? MineProColors.chatOutgoing : MineProColors.cardDark;
     final align = isMe ? Alignment.centerRight : Alignment.centerLeft;
 
     return Align(
@@ -394,16 +427,28 @@ class _WhatsAppBubble extends StatelessWidget {
           maxWidth: MediaQuery.of(context).size.width * 0.78,
         ),
         child: Container(
-          margin: const EdgeInsets.symmetric(vertical: 3),
+          margin: const EdgeInsets.symmetric(vertical: 3.5),
           padding: const EdgeInsets.fromLTRB(12, 8, 10, 6),
           decoration: BoxDecoration(
             color: bubbleColor,
             borderRadius: BorderRadius.only(
-              topLeft: const Radius.circular(14),
-              topRight: const Radius.circular(14),
-              bottomLeft: Radius.circular(isMe ? 14 : 4),
-              bottomRight: Radius.circular(isMe ? 4 : 14),
+              topLeft: const Radius.circular(16),
+              topRight: const Radius.circular(16),
+              bottomLeft: Radius.circular(isMe ? 16 : 4),
+              bottomRight: Radius.circular(isMe ? 4 : 16),
             ),
+            border: isMe
+                ? null
+                : Border.all(
+                    color: MineProColors.borderSubtle.withValues(alpha: 0.8),
+                  ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.2),
+                blurRadius: 4,
+                offset: const Offset(0, 2),
+              ),
+            ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
@@ -438,7 +483,7 @@ class _WhatsAppBubble extends StatelessWidget {
                     style: const TextStyle(
                       color: MineProColors.textPrimary,
                       fontSize: 14.5,
-                      height: 1.35,
+                      height: 1.38,
                     ),
                   ),
                 ),
@@ -459,7 +504,7 @@ class _WhatsAppBubble extends StatelessWidget {
                       Icons.done_all_rounded,
                       size: 15,
                       color: message.readAt != null
-                          ? const Color(0xFF53BDEB)
+                          ? MineProColors.readBlue
                           : Colors.white.withValues(alpha: 0.65),
                     ),
                   ],
@@ -471,4 +516,30 @@ class _WhatsAppBubble extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Subtle WhatsApp-inspired dark geometric wallpaper pattern for the chat background.
+class _ChatWallpaperPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.025)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.1;
+
+    const step = 44.0;
+    for (double y = 0; y < size.height + step; y += step) {
+      for (double x = 0; x < size.width + step; x += step) {
+        final offsetX = ((y ~/ step).isOdd) ? x + step / 2 : x;
+        canvas.drawCircle(Offset(offsetX, y), 6, paint);
+        canvas.drawRect(
+          Rect.fromCenter(center: Offset(offsetX + 18, y + 18), width: 9, height: 9),
+          paint,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

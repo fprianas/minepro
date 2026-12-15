@@ -5,6 +5,7 @@ import 'package:minepro_app/screens/profile_screen.dart';
 import 'package:minepro_app/services/api_client.dart';
 import 'package:minepro_app/services/chat_socket.dart';
 import 'package:minepro_app/theme/minepro_theme.dart';
+import 'package:minepro_app/widgets/minepro_logo.dart';
 
 class ExploreScreen extends StatefulWidget {
   final ApiClient api;
@@ -86,8 +87,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
       body: Column(
         children: [
           Container(
-            color: MineProColors.cardDark,
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+            decoration: const BoxDecoration(
+              color: MineProColors.surfaceDark,
+              border: Border(
+                bottom: BorderSide(color: MineProColors.borderSubtle),
+              ),
+            ),
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
             child: Column(
               children: [
                 if (_activeTab == _FriendsTab.suggestAndSearch) ...[
@@ -98,6 +104,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     decoration: InputDecoration(
                       hintText: 'Cari pekerja tambang (nama, jabatan, site)...',
                       prefixIcon: const Icon(Icons.search_rounded),
+                      isDense: true,
                       suffixIcon: IconButton(
                         onPressed: _reloadAll,
                         icon: const Icon(Icons.arrow_forward_rounded),
@@ -287,20 +294,16 @@ class _ExploreScreenState extends State<ExploreScreen> {
   Widget _buildUserCard(UserProfile u) {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
         child: Row(
           children: [
             GestureDetector(
               onTap: () => _openProfile(u.username),
-              child: CircleAvatar(
-                backgroundColor: MineProColors.brandGold.withValues(alpha: 0.2),
-                child: Text(
-                  u.fullName.isNotEmpty ? u.fullName[0].toUpperCase() : 'M',
-                  style: const TextStyle(
-                    color: MineProColors.brandGold,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
+              child: MineProAvatar(
+                fullName: u.fullName,
+                avatarUrl: u.avatarUrl,
+                radius: 22,
+                showBorder: u.isVerified,
               ),
             ),
             const SizedBox(width: 12),
@@ -310,10 +313,26 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      u.fullName,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            u.fullName,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        if (u.isVerified) ...[
+                          const SizedBox(width: 4),
+                          const Icon(
+                            Icons.verified_rounded,
+                            size: 15,
+                            color: MineProColors.brandGold,
+                          ),
+                        ],
+                      ],
                     ),
+                    const SizedBox(height: 2),
                     Text(
                       [
                         '@${u.username}',

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:minepro_app/models/models.dart';
@@ -40,13 +42,13 @@ class _FeedHomeBundle {
 }
 
 class _FeedScreenState extends State<FeedScreen> {
-  static const _categories = <(String, String)>[
-    ('', 'Semua'),
-    ('safety_k3', 'Safety / K3'),
-    ('heavy_equipment', 'Alat Berat'),
-    ('mining_ops', 'Mining Ops'),
-    ('career', 'Karier'),
-    ('general', 'Diskusi'),
+  static const _categories = <(String, String, IconData)>[
+    ('', 'Semua', Icons.grid_view_rounded),
+    ('safety_k3', 'Safety / K3', Icons.health_and_safety_rounded),
+    ('heavy_equipment', 'Alat Berat', Icons.precision_manufacturing_rounded),
+    ('mining_ops', 'Mining Ops', Icons.terrain_rounded),
+    ('career', 'Karier', Icons.work_outline_rounded),
+    ('general', 'Diskusi', Icons.forum_outlined),
   ];
 
   String _selectedCategory = '';
@@ -95,6 +97,7 @@ class _FeedScreenState extends State<FeedScreen> {
     String category = 'safety_k3';
     String visibility = 'friends';
     XFile? selectedImage;
+    Uint8List? selectedBytes;
     bool posting = false;
     String? errorMsg;
 
@@ -103,14 +106,14 @@ class _FeedScreenState extends State<FeedScreen> {
       isScrollControlled: true,
       backgroundColor: MineProColors.surfaceDark,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) => Padding(
           padding: EdgeInsets.only(
             left: 20,
             right: 20,
-            top: 16,
+            top: 12,
             bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
           ),
           child: SingleChildScrollView(
@@ -118,10 +121,21 @@ class _FeedScreenState extends State<FeedScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: MineProColors.borderSubtle,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
                 Text(
                   'Buat Postingan Lapangan',
                   style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w800,
                       ),
                 ),
                 const SizedBox(height: 14),
@@ -158,7 +172,7 @@ class _FeedScreenState extends State<FeedScreen> {
                   contentPadding: EdgeInsets.zero,
                   title: const Text(
                     'Hanya Teman yang Disetujui',
-                    style: TextStyle(fontSize: 13.5),
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(
                     visibility == 'friends'
@@ -174,7 +188,36 @@ class _FeedScreenState extends State<FeedScreen> {
                     () => visibility = val ? 'friends' : 'public',
                   ),
                 ),
-                const SizedBox(height: 8),
+                if (selectedBytes != null) ...[
+                  const SizedBox(height: 8),
+                  Stack(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.memory(
+                          selectedBytes!,
+                          height: 140,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                      Positioned(
+                        top: 6,
+                        right: 6,
+                        child: IconButton.filled(
+                          onPressed: posting
+                              ? null
+                              : () => setSheetState(() {
+                                    selectedImage = null;
+                                    selectedBytes = null;
+                                  }),
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 10),
                 Row(
                   children: [
                     OutlinedButton.icon(
@@ -187,33 +230,18 @@ class _FeedScreenState extends State<FeedScreen> {
                                 imageQuality: 85,
                               );
                               if (picked != null) {
-                                setSheetState(() => selectedImage = picked);
+                                final bytes = await picked.readAsBytes();
+                                setSheetState(() {
+                                  selectedImage = picked;
+                                  selectedBytes = bytes;
+                                });
                               }
                             },
                       icon: const Icon(Icons.photo_library_outlined),
                       label: Text(
-                        selectedImage == null ? 'Pilih Foto' : 'Ganti Foto',
+                        selectedImage == null ? 'Lampirkan Foto' : 'Ganti Foto',
                       ),
                     ),
-                    if (selectedImage != null) ...[
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          selectedImage!.name,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: MineProColors.brandGold,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: posting
-                            ? null
-                            : () => setSheetState(() => selectedImage = null),
-                        icon: const Icon(Icons.close_rounded, size: 18),
-                      ),
-                    ],
                   ],
                 ),
                 if (errorMsg != null) ...[
@@ -264,7 +292,7 @@ class _FeedScreenState extends State<FeedScreen> {
                           }
                         },
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
                     child: posting
                         ? const SizedBox(
                             height: 18,
@@ -290,47 +318,62 @@ class _FeedScreenState extends State<FeedScreen> {
   }
 
   void _openUserProfile(String username) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ProfileScreen(
-          api: widget.api,
-          currentUser: widget.currentUser,
-          chatSocket: widget.chatSocket,
-          username: username,
-        ),
-      ),
-    ).then((_) => _reload());
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => ProfileScreen(
+              api: widget.api,
+              currentUser: widget.currentUser,
+              chatSocket: widget.chatSocket,
+              username: username,
+            ),
+          ),
+        )
+        .then((_) => _reload());
   }
 
   @override
   Widget build(BuildContext context) {
+    final subtitleParts = [
+      if (widget.currentUser.jobTitle.isNotEmpty) widget.currentUser.jobTitle,
+      if (widget.currentUser.siteLocation.isNotEmpty)
+        widget.currentUser.siteLocation,
+    ];
+    final headerSubtitle = subtitleParts.isNotEmpty
+        ? subtitleParts.join(' · ')
+        : 'Komunitas Pekerja Tambang';
+
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 14,
-        title: const Row(
+        title: Row(
           children: [
-            MineProLogo(size: 38),
-            SizedBox(width: 12),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Mine Pro',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 18,
-                    height: 1.1,
+            const MineProLogo(size: 38),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Mine Pro',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 18,
+                      height: 1.1,
+                    ),
                   ),
-                ),
-                Text(
-                  'Komunitas Pekerja Tambang',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: MineProColors.textSecondary,
-                    fontWeight: FontWeight.w400,
+                  Text(
+                    headerSubtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: MineProColors.textSecondary,
+                      fontWeight: FontWeight.w400,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),
@@ -353,7 +396,7 @@ class _FeedScreenState extends State<FeedScreen> {
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _openComposer,
-        icon: const Icon(Icons.add_rounded),
+        icon: const Icon(Icons.edit_rounded, size: 20),
         label: const Text(
           'Post',
           style: TextStyle(fontWeight: FontWeight.w700),
@@ -362,8 +405,13 @@ class _FeedScreenState extends State<FeedScreen> {
       body: Column(
         children: [
           Container(
-            color: MineProColors.cardDark,
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+            decoration: const BoxDecoration(
+              color: MineProColors.surfaceDark,
+              border: Border(
+                bottom: BorderSide(color: MineProColors.borderSubtle),
+              ),
+            ),
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
             child: SizedBox(
               height: 36,
               child: ListView.separated(
@@ -374,8 +422,16 @@ class _FeedScreenState extends State<FeedScreen> {
                   final cat = _categories[index];
                   final selected = _selectedCategory == cat.$1;
                   return FilterChip(
+                    avatar: Icon(
+                      cat.$3,
+                      size: 15,
+                      color: selected
+                          ? MineProColors.brandGold
+                          : MineProColors.textSecondary,
+                    ),
                     label: Text(cat.$2),
                     selected: selected,
+                    showCheckmark: false,
                     onSelected: (_) {
                       _selectedCategory = cat.$1;
                       _reload();
@@ -460,35 +516,53 @@ class _FeedScreenState extends State<FeedScreen> {
                             _reload();
                           },
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 16),
                       ],
                       const Padding(
-                        padding: EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          'Feed Teman',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 15,
-                          ),
+                        padding: EdgeInsets.only(bottom: 10),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.dynamic_feed_rounded,
+                              size: 18,
+                              color: MineProColors.brandGold,
+                            ),
+                            SizedBox(width: 8),
+                            Text(
+                              'Feed Teman',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 15.5,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       if (bundle.posts.isEmpty)
                         Card(
                           child: Padding(
-                            padding: const EdgeInsets.all(20),
+                            padding: const EdgeInsets.all(24),
                             child: Column(
                               children: [
-                                const Icon(
-                                  Icons.group_add_outlined,
-                                  size: 40,
-                                  color: MineProColors.brandGold,
+                                Container(
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: BoxDecoration(
+                                    color: MineProColors.brandGold
+                                        .withValues(alpha: 0.14),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.group_add_outlined,
+                                    size: 36,
+                                    color: MineProColors.brandGold,
+                                  ),
                                 ),
-                                const SizedBox(height: 10),
+                                const SizedBox(height: 12),
                                 const Text(
-                                  'Feed masih kosong',
+                                  'Feed teman masih kosong',
                                   style: TextStyle(
                                     fontWeight: FontWeight.w700,
-                                    fontSize: 15,
+                                    fontSize: 15.5,
                                   ),
                                 ),
                                 const SizedBox(height: 6),
@@ -498,6 +572,7 @@ class _FeedScreenState extends State<FeedScreen> {
                                   style: TextStyle(
                                     color: MineProColors.textSecondary,
                                     fontSize: 13,
+                                    height: 1.4,
                                   ),
                                 ),
                               ],
@@ -507,7 +582,7 @@ class _FeedScreenState extends State<FeedScreen> {
                       else
                         ...bundle.posts.map(
                           (post) => Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.only(bottom: 12),
                             child: PostCard(
                               post: post,
                               currentUserId: widget.currentUser.id,
@@ -590,7 +665,7 @@ class _IncomingRequestsSection extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             ...requests.map(
               (req) => Padding(
                 padding: const EdgeInsets.only(bottom: 8),
@@ -598,19 +673,10 @@ class _IncomingRequestsSection extends StatelessWidget {
                   children: [
                     GestureDetector(
                       onTap: () => onTapUser(req.user.username),
-                      child: CircleAvatar(
-                        radius: 18,
-                        backgroundColor:
-                            MineProColors.brandGold.withValues(alpha: 0.2),
-                        child: Text(
-                          req.user.fullName.isNotEmpty
-                              ? req.user.fullName[0].toUpperCase()
-                              : 'M',
-                          style: const TextStyle(
-                            color: MineProColors.brandGold,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+                      child: MineProAvatar(
+                        fullName: req.user.fullName,
+                        avatarUrl: req.user.avatarUrl,
+                        radius: 19,
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -624,7 +690,7 @@ class _IncomingRequestsSection extends StatelessWidget {
                               req.user.fullName,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                             Text(
@@ -686,16 +752,16 @@ class _SuggestFriendsSection extends StatelessWidget {
               size: 18,
               color: MineProColors.brandGold,
             ),
-            SizedBox(width: 6),
+            SizedBox(width: 8),
             Text(
               'Suggest Friend · Rekomendasi Teman',
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
         SizedBox(
-          height: 168,
+          height: 176,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: suggestions.length,
@@ -703,7 +769,7 @@ class _SuggestFriendsSection extends StatelessWidget {
             itemBuilder: (_, i) {
               final u = suggestions[i];
               return SizedBox(
-                width: 164,
+                width: 168,
                 child: Card(
                   child: Padding(
                     padding: const EdgeInsets.all(12),
@@ -714,21 +780,13 @@ class _SuggestFriendsSection extends StatelessWidget {
                           onTap: () => onTapUser(u.username),
                           child: Column(
                             children: [
-                              CircleAvatar(
+                              MineProAvatar(
+                                fullName: u.fullName,
+                                avatarUrl: u.avatarUrl,
                                 radius: 22,
-                                backgroundColor: MineProColors.brandGold
-                                    .withValues(alpha: 0.2),
-                                child: Text(
-                                  u.fullName.isNotEmpty
-                                      ? u.fullName[0].toUpperCase()
-                                      : 'M',
-                                  style: const TextStyle(
-                                    color: MineProColors.brandGold,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
+                                showBorder: true,
                               ),
-                              const SizedBox(height: 6),
+                              const SizedBox(height: 7),
                               Text(
                                 u.fullName,
                                 maxLines: 1,
@@ -755,7 +813,7 @@ class _SuggestFriendsSection extends StatelessWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    color: MineProColors.brandGold,
+                                    color: MineProColors.brandGoldSoft,
                                     fontSize: 11,
                                   ),
                                 ),

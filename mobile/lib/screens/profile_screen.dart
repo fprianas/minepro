@@ -4,6 +4,7 @@ import 'package:minepro_app/screens/chat_room_screen.dart';
 import 'package:minepro_app/services/api_client.dart';
 import 'package:minepro_app/services/chat_socket.dart';
 import 'package:minepro_app/theme/minepro_theme.dart';
+import 'package:minepro_app/widgets/minepro_logo.dart';
 import 'package:minepro_app/widgets/post_card.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -73,14 +74,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
       isScrollControlled: true,
       backgroundColor: MineProColors.surfaceDark,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) => Padding(
           padding: EdgeInsets.only(
             left: 20,
             right: 20,
-            top: 16,
+            top: 12,
             bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
           ),
           child: SingleChildScrollView(
@@ -88,10 +89,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: MineProColors.borderSubtle,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
                 Text(
                   'Edit Profil Pekerja Tambang',
                   style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w800,
                       ),
                 ),
                 const SizedBox(height: 14),
@@ -176,7 +188,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (_isOwnProfile) {
       return OutlinedButton.icon(
         onPressed: () => _openEditProfile(user),
-        icon: const Icon(Icons.edit_outlined),
+        icon: const Icon(Icons.edit_outlined, size: 18),
         label: const Text('Edit Profil Tambang'),
       );
     }
@@ -219,7 +231,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             await widget.api.removeFriend(user.id);
             _reload();
           },
-          icon: const Icon(Icons.hourglass_top_rounded),
+          icon: const Icon(Icons.hourglass_top_rounded, size: 18),
           label: const Text('Permintaan Terkirim (Batalkan)'),
         );
       case 'pending_received':
@@ -252,7 +264,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             await widget.api.sendFriendRequest(user.id);
             _reload();
           },
-          icon: const Icon(Icons.person_add_alt_1_rounded),
+          icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
           label: const Text('Add Teman'),
         );
     }
@@ -288,150 +300,225 @@ class _ProfileScreenState extends State<ProfileScreen> {
           return RefreshIndicator(
             onRefresh: () async => _reload(),
             child: ListView(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(12),
               children: [
                 Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            CircleAvatar(
-                              radius: 32,
-                              backgroundColor:
-                                  MineProColors.brandGold.withValues(alpha: 0.2),
-                              child: Text(
-                                user.fullName.isNotEmpty
-                                    ? user.fullName[0].toUpperCase()
-                                    : 'M',
-                                style: const TextStyle(
-                                  fontSize: 26,
-                                  fontWeight: FontWeight.bold,
-                                  color: MineProColors.brandGold,
-                                ),
-                              ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Industrial hero cover banner
+                      Container(
+                        height: 82,
+                        width: double.infinity,
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [
+                              Color(0xFF283A46),
+                              Color(0xFF17242D),
+                              MineProColors.surfaceDark,
+                            ],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                        ),
+                        alignment: Alignment.topRight,
+                        padding: const EdgeInsets.all(12),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: MineProColors.brandGold
+                                .withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: MineProColors.brandGold
+                                  .withValues(alpha: 0.45),
                             ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                          ),
+                          child: Text(
+                            user.accountTier.toUpperCase() == 'PRO'
+                                ? 'MINE PRO ENTERPRISE'
+                                : 'MINE PRO MEMBER',
+                            style: const TextStyle(
+                              color: MineProColors.brandGoldSoft,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Transform.translate(
+                              offset: const Offset(0, -32),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.end,
                                 children: [
-                                  Row(
-                                    children: [
-                                      Flexible(
-                                        child: Text(
-                                          user.fullName,
-                                          style: const TextStyle(
-                                            fontSize: 18,
-                                            fontWeight: FontWeight.w800,
+                                  MineProAvatar(
+                                    fullName: user.fullName,
+                                    avatarUrl: user.avatarUrl,
+                                    radius: 36,
+                                    showBorder: true,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(bottom: 2),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Flexible(
+                                                child: Text(
+                                                  user.fullName,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontSize: 19,
+                                                    fontWeight: FontWeight.w800,
+                                                  ),
+                                                ),
+                                              ),
+                                              if (user.isVerified) ...[
+                                                const SizedBox(width: 6),
+                                                const Icon(
+                                                  Icons.verified_rounded,
+                                                  size: 18,
+                                                  color:
+                                                      MineProColors.brandGold,
+                                                ),
+                                              ],
+                                            ],
                                           ),
-                                        ),
-                                      ),
-                                      if (user.isVerified) ...[
-                                        const SizedBox(width: 6),
-                                        const Icon(
-                                          Icons.verified_rounded,
-                                          size: 18,
-                                          color: MineProColors.brandGold,
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                  Text(
-                                    '@${user.username}',
-                                    style: const TextStyle(
-                                      color: MineProColors.textSecondary,
-                                    ),
-                                  ),
-                                  if (user.jobTitle.isNotEmpty ||
-                                      user.companyName.isNotEmpty) ...[
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      [
-                                        if (user.jobTitle.isNotEmpty)
-                                          user.jobTitle,
-                                        if (user.companyName.isNotEmpty)
-                                          user.companyName,
-                                      ].join(' · '),
-                                      style: const TextStyle(
-                                        color: MineProColors.brandGold,
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 13,
+                                          Text(
+                                            '@${user.username}',
+                                            style: const TextStyle(
+                                              color:
+                                                  MineProColors.textSecondary,
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                  ],
+                                  ),
                                 ],
                               ),
                             ),
-                          ],
-                        ),
-                        if (user.siteLocation.isNotEmpty) ...[
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.location_on_outlined,
-                                size: 16,
-                                color: MineProColors.textSecondary,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                user.siteLocation,
-                                style: const TextStyle(
-                                  color: MineProColors.textSecondary,
-                                  fontSize: 13,
+                            if (user.jobTitle.isNotEmpty ||
+                                user.companyName.isNotEmpty ||
+                                user.siteLocation.isNotEmpty)
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: MineProColors.cardDark,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: MineProColors.borderSubtle,
+                                  ),
+                                ),
+                                child: Column(
+                                  children: [
+                                    if (user.jobTitle.isNotEmpty)
+                                      _InfoRow(
+                                        icon: Icons.engineering_outlined,
+                                        text: user.jobTitle,
+                                        highlight: true,
+                                      ),
+                                    if (user.companyName.isNotEmpty) ...[
+                                      if (user.jobTitle.isNotEmpty)
+                                        const SizedBox(height: 6),
+                                      _InfoRow(
+                                        icon: Icons.business_outlined,
+                                        text: user.companyName,
+                                      ),
+                                    ],
+                                    if (user.siteLocation.isNotEmpty) ...[
+                                      if (user.jobTitle.isNotEmpty ||
+                                          user.companyName.isNotEmpty)
+                                        const SizedBox(height: 6),
+                                      _InfoRow(
+                                        icon: Icons.location_on_outlined,
+                                        text: user.siteLocation,
+                                      ),
+                                    ],
+                                  ],
                                 ),
                               ),
+                            if (user.bio.isNotEmpty) ...[
+                              const SizedBox(height: 12),
+                              Text(
+                                user.bio,
+                                style: const TextStyle(height: 1.42),
+                              ),
                             ],
-                          ),
-                        ],
-                        if (user.bio.isNotEmpty) ...[
-                          const SizedBox(height: 10),
-                          Text(user.bio),
-                        ],
-                        if (user.certifications.isNotEmpty) ...[
-                          const SizedBox(height: 12),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: user.certifications
-                                .map(
-                                  (cert) => Chip(
-                                    label: Text(
-                                      cert,
-                                      style: const TextStyle(fontSize: 12),
-                                    ),
-                                    visualDensity: VisualDensity.compact,
+                            if (user.certifications.isNotEmpty) ...[
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: user.certifications
+                                    .map(
+                                      (cert) => Chip(
+                                        avatar: const Icon(
+                                          Icons.workspace_premium_outlined,
+                                          size: 14,
+                                          color: MineProColors.brandGold,
+                                        ),
+                                        label: Text(
+                                          cert,
+                                          style: const TextStyle(fontSize: 12),
+                                        ),
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
+                            ],
+                            const SizedBox(height: 14),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _StatTile(
+                                    label: 'Postingan',
+                                    count: user.postsCount,
                                   ),
-                                )
-                                .toList(),
-                          ),
-                        ],
-                        const SizedBox(height: 14),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceAround,
-                          children: [
-                            _StatCol(label: 'Postingan', count: user.postsCount),
-                            _StatCol(label: 'Teman', count: user.friendsCount),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: _StatTile(
+                                    label: 'Teman',
+                                    count: user.friendsCount,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                            SizedBox(
+                              width: double.infinity,
+                              child: _buildFriendshipButton(user),
+                            ),
                           ],
                         ),
-                        const SizedBox(height: 14),
-                        SizedBox(
-                          width: double.infinity,
-                          child: _buildFriendshipButton(user),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 16),
                 Text(
                   'Postingan (${canSeeFeed ? posts.length : 0})',
                   style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15.5,
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -471,7 +558,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 else
                   ...posts.map(
                     (post) => Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.only(bottom: 12),
                       child: PostCard(
                         post: post,
                         currentUserId: widget.currentUser.id,
@@ -514,29 +601,77 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 }
 
-class _StatCol extends StatelessWidget {
-  final String label;
-  final int count;
+class _InfoRow extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  final bool highlight;
 
-  const _StatCol({required this.label, required this.count});
+  const _InfoRow({
+    required this.icon,
+    required this.text,
+    this.highlight = false,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    return Row(
       children: [
-        Text(
-          '$count',
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+        Icon(
+          icon,
+          size: 16,
+          color: highlight
+              ? MineProColors.brandGold
+              : MineProColors.textSecondary,
         ),
-        const SizedBox(height: 2),
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 12,
-            color: MineProColors.textSecondary,
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(
+              color: highlight
+                  ? MineProColors.brandGoldSoft
+                  : MineProColors.textPrimary,
+              fontWeight: highlight ? FontWeight.w700 : FontWeight.w500,
+              fontSize: 13,
+            ),
           ),
         ),
       ],
+    );
+  }
+}
+
+class _StatTile extends StatelessWidget {
+  final String label;
+  final int count;
+
+  const _StatTile({required this.label, required this.count});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      decoration: BoxDecoration(
+        color: MineProColors.cardDark,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: MineProColors.borderSubtle),
+      ),
+      child: Column(
+        children: [
+          Text(
+            '$count',
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 12,
+              color: MineProColors.textSecondary,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

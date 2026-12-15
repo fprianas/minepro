@@ -16,89 +16,110 @@ class MineProIntroCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            MineProColors.cardDark,
-            MineProColors.surfaceDark,
-          ],
+        gradient: const LinearGradient(
+          colors: [Color(0xFF1A2832), MineProColors.surfaceDark],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: MineProColors.brandGold.withValues(alpha: 0.45),
+          color: MineProColors.brandGold.withValues(alpha: 0.42),
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const MineProLogo(size: 42),
-              const SizedBox(width: 12),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          Container(
+            height: 4,
+            decoration: const BoxDecoration(
+              borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+              gradient: LinearGradient(
+                colors: [MineProColors.brandRed, MineProColors.brandGold],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 14, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Text(
-                      'Selamat Datang di Mine Pro',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 16,
+                    const MineProLogo(size: 44),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Selamat Datang di Mine Pro',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 16,
+                            ),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Sosial Media & Jejaring Pekerja Tambang',
+                            style: TextStyle(
+                              color: MineProColors.brandGoldSoft,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    Text(
-                      'Sosial Media & Jejaring Pekerja Tambang',
-                      style: TextStyle(
-                        color: MineProColors.brandGold,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                    IconButton(
+                      tooltip: 'Tutup info',
+                      onPressed: onDismiss,
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: MineProColors.textSecondary,
                       ),
                     ),
                   ],
                 ),
-              ),
-              IconButton(
-                tooltip: 'Tutup info',
-                onPressed: onDismiss,
-                icon: const Icon(
-                  Icons.close_rounded,
-                  size: 18,
-                  color: MineProColors.textSecondary,
+                const SizedBox(height: 12),
+                const Text(
+                  'Ruang kolaborasi lintas site untuk berbagi update keselamatan K3, pengalaman alat berat, operasional pit, dan komunikasi tim.',
+                  style: TextStyle(
+                    color: MineProColors.textPrimary,
+                    fontSize: 13.5,
+                    height: 1.42,
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'Mine Pro menghubungkan sesama pekerja tambang lintas site untuk berbagi info keselamatan K3, pengalaman alat berat, operasional pit, dan peluang karier.',
-            style: TextStyle(
-              color: MineProColors.textPrimary,
-              fontSize: 13.5,
-              height: 1.4,
-            ),
-          ),
-          const SizedBox(height: 10),
-          const _BulletPoint(
-            icon: Icons.people_outline_rounded,
-            text:
-                'Tambahkan teman dari Rekomendasi Teman — setelah saling menyetujui, kalian dapat saling melihat feed & berdiskusi.',
-          ),
-          const SizedBox(height: 6),
-          const _BulletPoint(
-            icon: Icons.verified_user_outlined,
-            text:
-                'Siap berkembang ke Mine Pro Enterprise untuk manajemen masalah & problem solving di server perusahaan.',
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: onFindFriends,
-              icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
-              label: const Text('Cari & Tambah Teman Tambang'),
+                const SizedBox(height: 12),
+                const Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _FeatureBadge(
+                      icon: Icons.health_and_safety_outlined,
+                      label: 'Info K3 & Alat Berat',
+                    ),
+                    _FeatureBadge(
+                      icon: Icons.verified_user_outlined,
+                      label: 'Feed Khusus Teman',
+                    ),
+                    _FeatureBadge(
+                      icon: Icons.chat_outlined,
+                      label: 'Chat Real-Time',
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: onFindFriends,
+                    icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+                    label: const Text('Cari & Tambah Teman Tambang'),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -107,30 +128,36 @@ class MineProIntroCard extends StatelessWidget {
   }
 }
 
-class _BulletPoint extends StatelessWidget {
+class _FeatureBadge extends StatelessWidget {
   final IconData icon;
-  final String text;
+  final String label;
 
-  const _BulletPoint({required this.icon, required this.text});
+  const _FeatureBadge({required this.icon, required this.label});
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 17, color: MineProColors.brandGold),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            text,
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: MineProColors.cardDark,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: MineProColors.borderSubtle),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: MineProColors.brandGold),
+          const SizedBox(width: 6),
+          Text(
+            label,
             style: const TextStyle(
-              color: MineProColors.textSecondary,
-              fontSize: 12.5,
-              height: 1.35,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: MineProColors.textPrimary,
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

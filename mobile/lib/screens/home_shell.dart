@@ -125,48 +125,58 @@ class _HomeShellState extends State<HomeShell> {
     ];
 
     return Scaffold(
-      body: pages[_tabIndex],
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tabIndex,
-        onDestinationSelected: (idx) {
-          setState(() => _tabIndex = idx);
-          if (idx == 1) _refreshUnreadCount();
-        },
-        destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home_rounded),
-            label: 'Beranda',
+      body: IndexedStack(
+        index: _tabIndex,
+        children: pages,
+      ),
+      bottomNavigationBar: DecoratedBox(
+        decoration: const BoxDecoration(
+          border: Border(
+            top: BorderSide(color: Color(0xFF263845)),
           ),
-          NavigationDestination(
-            icon: Badge.count(
-              count: _unreadChatCount,
-              isLabelVisible: _unreadChatCount > 0,
-              child: const Icon(Icons.chat_bubble_outline_rounded),
+        ),
+        child: NavigationBar(
+          selectedIndex: _tabIndex,
+          onDestinationSelected: (idx) {
+            setState(() => _tabIndex = idx);
+            if (idx == 1) _refreshUnreadCount();
+          },
+          destinations: [
+            const NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home_rounded),
+              label: 'Beranda',
             ),
-            selectedIcon: Badge.count(
-              count: _unreadChatCount,
-              isLabelVisible: _unreadChatCount > 0,
-              child: const Icon(Icons.chat_bubble_rounded),
+            NavigationDestination(
+              icon: Badge.count(
+                count: _unreadChatCount,
+                isLabelVisible: _unreadChatCount > 0,
+                child: const Icon(Icons.chat_bubble_outline_rounded),
+              ),
+              selectedIcon: Badge.count(
+                count: _unreadChatCount,
+                isLabelVisible: _unreadChatCount > 0,
+                child: const Icon(Icons.chat_bubble_rounded),
+              ),
+              label: 'Chat',
             ),
-            label: 'Chat',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.group_outlined),
-            selectedIcon: Icon(Icons.group_rounded),
-            label: 'Teman',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.bookmark_border_rounded),
-            selectedIcon: Icon(Icons.bookmark_rounded),
-            label: 'Tersimpan',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.person_outline_rounded),
-            selectedIcon: Icon(Icons.person_rounded),
-            label: 'Profil',
-          ),
-        ],
+            const NavigationDestination(
+              icon: Icon(Icons.group_outlined),
+              selectedIcon: Icon(Icons.group_rounded),
+              label: 'Teman',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.bookmark_border_rounded),
+              selectedIcon: Icon(Icons.bookmark_rounded),
+              label: 'Tersimpan',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.person_outline_rounded),
+              selectedIcon: Icon(Icons.person_rounded),
+              label: 'Profil',
+            ),
+          ],
+        ),
       ),
     );
   }
