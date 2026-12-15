@@ -22,11 +22,14 @@ class AuthScreen extends StatefulWidget {
 
 class _AuthScreenState extends State<AuthScreen> {
   bool _isRegister = false;
+  bool _isForgotPassword = false;
   bool _obscurePassword = true;
+  bool _obscureNewPassword = true;
   bool _loading = false;
   String? _error;
   String? _infoMessage;
   String? _pendingVerifyEmail;
+  String? _pendingResetEmail;
   Timer? _resendTimer;
   int _resendCooldown = 0;
   int _resendsRemaining = 3;
@@ -40,6 +43,10 @@ class _AuthScreenState extends State<AuthScreen> {
   final _companyController = TextEditingController();
   final _siteController = TextEditingController();
   final _otpController = TextEditingController();
+  final _resetEmailController = TextEditingController();
+  final _resetCodeController = TextEditingController();
+  final _newPasswordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
 
   @override
   void dispose() {
@@ -53,10 +60,40 @@ class _AuthScreenState extends State<AuthScreen> {
     _companyController.dispose();
     _siteController.dispose();
     _otpController.dispose();
+    _resetEmailController.dispose();
+    _resetCodeController.dispose();
+    _newPasswordController.dispose();
+    _confirmPasswordController.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
+    if (_isRegister) {
+      final fullName = _fullNameController.text.trim();
+      final username = _usernameController.text.trim().toLowerCase();
+      final email = _emailController.text.trim();
+      final pass = _passwordController.text;
+      if (fullName.isEmpty) {
+        setState(() => _error = 'Nama lengkap wajib diisi.');
+        return;
+      }
+      if (!RegExp(r'^[a-z0-9_]{3,32}$').hasMatch(username)) {
+        setState(
+          () => _error =
+              'Username harus 3-32 karakter huruf kecil, angka, atau underscore (_).',
+        );
+        return;
+      }
+      if (!email.contains('@') || email.length < 5) {
+        setState(() => _error = 'Masukkan alamat email aktif yang valid.');
+        return;
+      }
+      if (pass.length < 8) {
+        setState(() => _error = 'Password minimal 8 karakter.');
+        return;
+      }
+    }
+
     setState(() {
       _loading = true;
       _error = null;
@@ -99,7 +136,14 @@ class _AuthScreenState extends State<AuthScreen> {
       }
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.toString());
+      final msg = e.toString();
+      setState(() => _error = msg);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(msg),
+          backgroundColor: MineProColors.brandRedDark,
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() => _loading = false);
@@ -201,6 +245,102 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
+  Future<void> _requestPasswordReset() async {
+    final email = (_pendingResetEmail ?? _resetEmailController.text).trim();
+    if (!email.contains('@') || email.length < 5) {
+      setState(() => _error = 'Masukkan alamat email terdaftar yang valid.');
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _error = null;
+      _infoMessage = null;
+    });
+
+    try {
+      final res = await widget.api.forgotPassword(email);
+      if (!mounted) return;
+      setState(() {
+        _pendingResetEmail = res.email;
+        _resendsRemaining = res.resendsRemaining;
+        _infoMessage =
+            'Kode OTP reset password telah dikirim ke ${res.email}.';
+      });
+      _startResendCooldown(res.cooldownSeconds);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      final rem = (e.data?['resends_remaining'] as num?)?.toInt();
+      final wait = (e.data?['retry_after_seconds'] as num?)?.toInt();
+      setState(() {
+        if (rem != null) _resendsRemaining = rem;
+        _error = e.message;
+      });
+      if (wait != null && wait > 0) {
+        _startResendCooldown(wait);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _submitPasswordReset() async {
+    final email = _pendingResetEmail;
+    if (email == null) return;
+    final code = _resetCodeController.text.trim();
+    final newPass = _newPasswordController.text;
+    final confirmPass = _confirmPasswordController.text;
+
+    if (code.length != 6) {
+      setState(() => _error = 'Masukkan kode OTP 6 digit dari email Anda.');
+      return;
+    }
+    if (newPass.length < 8) {
+      setState(() => _error = 'Password baru minimal 8 karakter.');
+      return;
+    }
+    if (newPass != confirmPass) {
+      setState(() => _error = 'Konfirmasi password baru tidak cocok.');
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _error = null;
+      _infoMessage = null;
+    });
+
+    try {
+      final message = await widget.api.resetPassword(
+        email: email,
+        code: code,
+        newPassword: newPass,
+      );
+      if (!mounted) return;
+      _resendTimer?.cancel();
+      setState(() {
+        _isForgotPassword = false;
+        _isRegister = false;
+        _pendingResetEmail = null;
+        _resendCooldown = 0;
+        _identifierController.text = email;
+        _passwordController.clear();
+        _resetCodeController.clear();
+        _newPasswordController.clear();
+        _confirmPasswordController.clear();
+        _infoMessage = message;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -273,7 +413,9 @@ class _AuthScreenState extends State<AuthScreen> {
                       ),
                       child: _pendingVerifyEmail != null
                           ? _buildVerifyView(context)
-                          : _buildAuthForm(context),
+                          : _isForgotPassword
+                              ? _buildForgotPasswordView(context)
+                              : _buildAuthForm(context),
                     ),
                   ],
                 ),
@@ -339,23 +481,7 @@ class _AuthScreenState extends State<AuthScreen> {
         ),
         if (_infoMessage != null) ...[
           const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: MineProColors.brandGold.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: MineProColors.brandGold.withValues(alpha: 0.45),
-              ),
-            ),
-            child: Text(
-              _infoMessage!,
-              style: const TextStyle(
-                color: MineProColors.brandGoldSoft,
-                fontSize: 13,
-              ),
-            ),
-          ),
+          _InfoBanner(message: _infoMessage!),
         ],
         if (_error != null) ...[
           const SizedBox(height: 12),
@@ -410,6 +536,177 @@ class _AuthScreenState extends State<AuthScreen> {
                         : 'Kirim Ulang ($_resendsRemaining/3)',
               ),
             ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildForgotPasswordView(BuildContext context) {
+    final isStep2 = _pendingResetEmail != null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Center(
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: MineProColors.brandGold.withValues(alpha: 0.14),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.lock_reset_rounded,
+              size: 40,
+              color: MineProColors.brandGold,
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          'Reset Password',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          isStep2
+              ? 'Masukkan kode OTP 6 digit yang kami kirim ke\n$_pendingResetEmail'
+              : 'Masukkan email terdaftar akun Mine Pro Anda untuk menerima kode verifikasi OTP.',
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: MineProColors.textSecondary,
+            fontSize: 13.5,
+            height: 1.4,
+          ),
+        ),
+        const SizedBox(height: 18),
+        if (!isStep2) ...[
+          TextField(
+            controller: _resetEmailController,
+            keyboardType: TextInputType.emailAddress,
+            decoration: const InputDecoration(
+              labelText: 'Email Terdaftar',
+              prefixIcon: Icon(Icons.email_outlined),
+            ),
+          ),
+        ] else ...[
+          TextField(
+            controller: _resetCodeController,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 22,
+              letterSpacing: 8,
+              fontWeight: FontWeight.w800,
+            ),
+            decoration: const InputDecoration(
+              labelText: 'Kode OTP (6 digit)',
+              hintText: '••••••',
+              counterText: '',
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _newPasswordController,
+            obscureText: _obscureNewPassword,
+            decoration: InputDecoration(
+              labelText: 'Password Baru (min. 8 karakter)',
+              prefixIcon: const Icon(Icons.lock_outline_rounded),
+              suffixIcon: IconButton(
+                onPressed: () => setState(
+                  () => _obscureNewPassword = !_obscureNewPassword,
+                ),
+                icon: Icon(
+                  _obscureNewPassword
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _confirmPasswordController,
+            obscureText: _obscureNewPassword,
+            decoration: const InputDecoration(
+              labelText: 'Ulangi Password Baru',
+              prefixIcon: Icon(Icons.lock_outline_rounded),
+            ),
+          ),
+        ],
+        if (_infoMessage != null) ...[
+          const SizedBox(height: 12),
+          _InfoBanner(message: _infoMessage!),
+        ],
+        if (_error != null) ...[
+          const SizedBox(height: 12),
+          _ErrorBanner(message: _error!),
+        ],
+        const SizedBox(height: 18),
+        FilledButton(
+          onPressed: _loading
+              ? null
+              : (isStep2 ? _submitPasswordReset : _requestPasswordReset),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: _loading
+                ? const SizedBox(
+                    height: 18,
+                    width: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: MineProColors.canvasDark,
+                    ),
+                  )
+                : Text(
+                    isStep2
+                        ? 'Simpan Password Baru'
+                        : 'Kirim Kode OTP Reset',
+                  ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            TextButton(
+              onPressed: _loading
+                  ? null
+                  : () {
+                      _resendTimer?.cancel();
+                      setState(() {
+                        if (isStep2) {
+                          _pendingResetEmail = null;
+                          _resetCodeController.clear();
+                        } else {
+                          _isForgotPassword = false;
+                        }
+                        _resendCooldown = 0;
+                        _error = null;
+                        _infoMessage = null;
+                      });
+                    },
+              child: const Text('Kembali'),
+            ),
+            if (isStep2)
+              TextButton(
+                onPressed: (_loading ||
+                        _resendCooldown > 0 ||
+                        _resendsRemaining <= 0)
+                    ? null
+                    : _requestPasswordReset,
+                child: Text(
+                  _resendsRemaining <= 0
+                      ? 'Batas Kirim Ulang (0/3)'
+                      : _resendCooldown > 0
+                          ? 'Kirim Ulang (${_resendCooldown}d • $_resendsRemaining/3)'
+                          : 'Kirim Ulang ($_resendsRemaining/3)',
+                ),
+              ),
           ],
         ),
       ],
@@ -551,6 +848,35 @@ class _AuthScreenState extends State<AuthScreen> {
             ),
           ),
         ),
+        if (!_isRegister) ...[
+          const SizedBox(height: 4),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: _loading
+                  ? null
+                  : () {
+                      final typed = _identifierController.text.trim();
+                      if (typed.contains('@')) {
+                        _resetEmailController.text = typed;
+                      }
+                      setState(() {
+                        _isForgotPassword = true;
+                        _pendingResetEmail = null;
+                        _resendsRemaining = 3;
+                        _resendCooldown = 0;
+                        _error = null;
+                        _infoMessage = null;
+                      });
+                    },
+              child: const Text('Lupa Password?'),
+            ),
+          ),
+        ],
+        if (_infoMessage != null) ...[
+          const SizedBox(height: 10),
+          _InfoBanner(message: _infoMessage!),
+        ],
         if (_error != null) ...[
           const SizedBox(height: 12),
           _ErrorBanner(message: _error!),
@@ -609,6 +935,33 @@ class _SegmentButton extends StatelessWidget {
                 ? MineProColors.canvasDark
                 : MineProColors.textSecondary,
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _InfoBanner extends StatelessWidget {
+  final String message;
+
+  const _InfoBanner({required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: MineProColors.brandGold.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: MineProColors.brandGold.withValues(alpha: 0.45),
+        ),
+      ),
+      child: Text(
+        message,
+        style: const TextStyle(
+          color: MineProColors.brandGoldSoft,
+          fontSize: 13,
         ),
       ),
     );

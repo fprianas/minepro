@@ -43,6 +43,8 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool, rdb *redis.Client, st stora
 			authGroup.POST("/register", authHandler.Register)
 			authGroup.POST("/verify-email", authHandler.VerifyEmail)
 			authGroup.POST("/resend-verification", authHandler.ResendVerification)
+			authGroup.POST("/forgot-password", authHandler.ForgotPassword)
+			authGroup.POST("/reset-password", authHandler.ResetPassword)
 			authGroup.POST("/login", authHandler.Login)
 			authGroup.GET("/me", middleware.RequireAuth(cfg.JWTSecret), authHandler.Me)
 		}

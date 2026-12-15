@@ -220,6 +220,39 @@ class ApiClient {
     );
   }
 
+  Future<({int resendsRemaining, int cooldownSeconds, String email})>
+      forgotPassword(String email) async {
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/auth/forgot-password'),
+      headers: _headers(),
+      body: jsonEncode({'email': email}),
+    );
+    final data = _decodeResponse(res);
+    return (
+      resendsRemaining: (data['resends_remaining'] as num?)?.toInt() ?? 0,
+      cooldownSeconds: (data['cooldown_seconds'] as num?)?.toInt() ?? 60,
+      email: (data['email'] ?? email).toString(),
+    );
+  }
+
+  Future<String> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/auth/reset-password'),
+      headers: _headers(),
+      body: jsonEncode({
+        'email': email,
+        'code': code,
+        'new_password': newPassword,
+      }),
+    );
+    final data = _decodeResponse(res);
+    return (data['message'] ?? 'Password berhasil diubah.').toString();
+  }
+
   Future<UserProfile> fetchMe() async {
     final res = await http.get(
       Uri.parse('${ApiConfig.baseUrl}/auth/me'),

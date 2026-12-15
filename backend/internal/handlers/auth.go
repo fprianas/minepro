@@ -69,6 +69,16 @@ type resendVerificationRequest struct {
 	Email string `json:"email"`
 }
 
+type forgotPasswordRequest struct {
+	Email string `json:"email"`
+}
+
+type resetPasswordRequest struct {
+	Email       string `json:"email"`
+	Code        string `json:"code"`
+	NewPassword string `json:"new_password"`
+}
+
 // Register creates a new worker profile. If Brevo is configured, sends a 6-digit OTP email first.
 func (h *AuthHandler) Register(c *gin.Context) {
 	var req registerRequest
@@ -85,19 +95,19 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	req.SiteLocation = strings.TrimSpace(req.SiteLocation)
 
 	if !usernamePattern.MatchString(req.Username) {
-		respondError(c, http.StatusBadRequest, "username must be 3-32 lowercase letters, numbers, or underscores")
+		respondError(c, http.StatusBadRequest, "username harus 3-32 karakter huruf kecil, angka, atau underscore (_)")
 		return
 	}
 	if !strings.Contains(req.Email, "@") || len(req.Email) < 5 {
-		respondError(c, http.StatusBadRequest, "valid email is required")
+		respondError(c, http.StatusBadRequest, "format email tidak valid")
 		return
 	}
 	if len(req.Password) < 8 {
-		respondError(c, http.StatusBadRequest, "password must be at least 8 characters")
+		respondError(c, http.StatusBadRequest, "password minimal 8 karakter")
 		return
 	}
 	if req.FullName == "" {
-		respondError(c, http.StatusBadRequest, "full_name is required")
+		respondError(c, http.StatusBadRequest, "nama lengkap wajib diisi")
 		return
 	}
 
@@ -116,6 +126,35 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	}
 	defer tx.Rollback(c.Request.Context())
 
+	var existingEmailVerified bool
+	err = tx.QueryRow(c.Request.Context(),
+		`SELECT is_email_verified FROM users WHERE email = $1`, req.Email,
+	).Scan(&existingEmailVerified)
+	if err == nil {
+		if existingEmailVerified {
+			respondError(c, http.StatusConflict, "email sudah terdaftar, silakan masuk atau gunakan Lupa Password")
+		} else {
+			respondError(c, http.StatusConflict, "email sudah terdaftar dan menunggu verifikasi OTP, silakan masuk untuk memasukkan atau mengirim ulang kode")
+		}
+		return
+	}
+	if !isNotFound(err) {
+		serverError(c, err)
+		return
+	}
+
+	var usernameExists bool
+	if err := tx.QueryRow(c.Request.Context(),
+		`SELECT EXISTS(SELECT 1 FROM users WHERE username = $1)`, req.Username,
+	).Scan(&usernameExists); err != nil {
+		serverError(c, err)
+		return
+	}
+	if usernameExists {
+		respondError(c, http.StatusConflict, "username sudah digunakan, silakan pilih username lain")
+		return
+	}
+
 	var u models.User
 	err = tx.QueryRow(c.Request.Context(), `
 		INSERT INTO users (
@@ -133,7 +172,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	)
 	if err != nil {
 		if isUniqueViolation(err) {
-			respondError(c, http.StatusConflict, "username or email already exists")
+			respondError(c, http.StatusConflict, "email atau username sudah terdaftar")
 			return
 		}
 		serverError(c, err)
@@ -431,6 +470,232 @@ func (h *AuthHandler) ResendVerification(c *gin.Context) {
 		"resends_remaining": remainingResends(newUsed),
 		"max_resends":       maxEmailResends,
 		"cooldown_seconds":  int(emailResendCooldown.Seconds()),
+	})
+}
+
+// ForgotPassword sends a 6-digit OTP to the worker's registered email for password reset.
+func (h *AuthHandler) ForgotPassword(c *gin.Context) {
+	if h.mailer == nil || !h.mailer.Enabled() {
+		respondError(c, http.StatusBadRequest, "layanan email verifikasi belum diaktifkan")
+		return
+	}
+
+	var req forgotPasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondError(c, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+	if !strings.Contains(email, "@") || len(email) < 5 {
+		respondError(c, http.StatusBadRequest, "masukkan alamat email yang valid")
+		return
+	}
+
+	tx, err := h.db.Begin(c.Request.Context())
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+	defer tx.Rollback(c.Request.Context())
+
+	var userID uuid.UUID
+	var fullName string
+	err = tx.QueryRow(c.Request.Context(), `
+		SELECT id, full_name
+		FROM users
+		WHERE email = $1
+		FOR UPDATE
+	`, email).Scan(&userID, &fullName)
+	if err != nil {
+		if isNotFound(err) {
+			respondError(c, http.StatusNotFound, "email belum terdaftar di Mine Pro")
+			return
+		}
+		serverError(c, err)
+		return
+	}
+
+	var recentCount int
+	var lastCreated *time.Time
+	err = tx.QueryRow(c.Request.Context(), `
+		SELECT COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '1 hour'), MAX(created_at)
+		FROM password_resets
+		WHERE user_id = $1
+	`, userID).Scan(&recentCount, &lastCreated)
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+	if recentCount >= maxEmailResends {
+		c.JSON(http.StatusTooManyRequests, gin.H{
+			"error":             fmt.Sprintf("batas permintaan reset password maksimal %d kali per jam telah tercapai", maxEmailResends),
+			"resends_remaining": 0,
+			"max_resends":       maxEmailResends,
+		})
+		return
+	}
+	if lastCreated != nil {
+		if waitSec := resendCooldownRemaining(*lastCreated, time.Now().UTC()); waitSec > 0 {
+			c.JSON(http.StatusTooManyRequests, gin.H{
+				"error":               fmt.Sprintf("tunggu %d detik sebelum mengirim ulang kode reset", waitSec),
+				"retry_after_seconds": waitSec,
+				"resends_remaining":   remainingResends(recentCount),
+				"max_resends":         maxEmailResends,
+			})
+			return
+		}
+	}
+
+	code, err := generateOTPCode()
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+
+	if _, err := tx.Exec(c.Request.Context(), `
+		UPDATE password_resets SET used_at = NOW()
+		WHERE user_id = $1 AND used_at IS NULL
+	`, userID); err != nil {
+		serverError(c, err)
+		return
+	}
+
+	expiresAt := time.Now().UTC().Add(15 * time.Minute)
+	if _, err := tx.Exec(c.Request.Context(), `
+		INSERT INTO password_resets (user_id, code_hash, expires_at)
+		VALUES ($1, $2, $3)
+	`, userID, hashOTPCode(userID, code), expiresAt); err != nil {
+		serverError(c, err)
+		return
+	}
+
+	if err := h.mailer.SendPasswordResetOTP(c.Request.Context(), email, fullName, code); err != nil {
+		log.Printf("brevo send reset otp failed for %s: %v", email, err)
+		respondError(c, http.StatusBadGateway, "gagal mengirim email reset password, silakan coba lagi")
+		return
+	}
+
+	if err := tx.Commit(c.Request.Context()); err != nil {
+		serverError(c, err)
+		return
+	}
+
+	newUsed := recentCount + 1
+	c.JSON(http.StatusOK, gin.H{
+		"sent":              true,
+		"email":             email,
+		"resends_remaining": remainingResends(newUsed),
+		"max_resends":       maxEmailResends,
+		"cooldown_seconds":  int(emailResendCooldown.Seconds()),
+	})
+}
+
+// ResetPassword verifies the 6-digit reset OTP and updates the user's password.
+func (h *AuthHandler) ResetPassword(c *gin.Context) {
+	var req resetPasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondError(c, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+	code := strings.TrimSpace(req.Code)
+	if !strings.Contains(email, "@") || len(code) != 6 {
+		respondError(c, http.StatusBadRequest, "email dan kode OTP 6 digit wajib diisi")
+		return
+	}
+	if len(req.NewPassword) < 8 {
+		respondError(c, http.StatusBadRequest, "password baru minimal 8 karakter")
+		return
+	}
+
+	tx, err := h.db.Begin(c.Request.Context())
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+	defer tx.Rollback(c.Request.Context())
+
+	var userID uuid.UUID
+	err = tx.QueryRow(c.Request.Context(),
+		`SELECT id FROM users WHERE email = $1 FOR UPDATE`, email,
+	).Scan(&userID)
+	if err != nil {
+		if isNotFound(err) {
+			respondError(c, http.StatusNotFound, "email tidak ditemukan")
+			return
+		}
+		serverError(c, err)
+		return
+	}
+
+	var resetID uuid.UUID
+	var codeHash string
+	var attempts int
+	var expiresAt time.Time
+	err = tx.QueryRow(c.Request.Context(), `
+		SELECT id, code_hash, attempts, expires_at
+		FROM password_resets
+		WHERE user_id = $1 AND used_at IS NULL
+		ORDER BY created_at DESC
+		LIMIT 1
+	`, userID).Scan(&resetID, &codeHash, &attempts, &expiresAt)
+	if err != nil {
+		if isNotFound(err) {
+			respondError(c, http.StatusBadRequest, "kode reset tidak ditemukan, silakan minta kode baru")
+			return
+		}
+		serverError(c, err)
+		return
+	}
+
+	if attempts >= 5 {
+		respondError(c, http.StatusTooManyRequests, "terlalu banyak percobaan salah, silakan minta kode reset baru")
+		return
+	}
+	if time.Now().UTC().After(expiresAt) {
+		respondError(c, http.StatusBadRequest, "kode reset kedaluwarsa, silakan kirim ulang kode")
+		return
+	}
+
+	expectedHash := hashOTPCode(userID, code)
+	if subtle.ConstantTimeCompare([]byte(expectedHash), []byte(codeHash)) != 1 {
+		_, _ = h.db.Exec(c.Request.Context(),
+			`UPDATE password_resets SET attempts = attempts + 1 WHERE id = $1`, resetID,
+		)
+		respondError(c, http.StatusBadRequest, "kode OTP reset salah")
+		return
+	}
+
+	passwordHash, err := auth.HashPassword(req.NewPassword)
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+
+	if _, err := tx.Exec(c.Request.Context(), `
+		UPDATE users
+		SET password_hash = $2, is_email_verified = TRUE, updated_at = NOW()
+		WHERE id = $1
+	`, userID, passwordHash); err != nil {
+		serverError(c, err)
+		return
+	}
+	if _, err := tx.Exec(c.Request.Context(),
+		`UPDATE password_resets SET used_at = NOW() WHERE id = $1`, resetID,
+	); err != nil {
+		serverError(c, err)
+		return
+	}
+	if err := tx.Commit(c.Request.Context()); err != nil {
+		serverError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"reset":   true,
+		"message": "Password berhasil diubah. Silakan masuk dengan password baru.",
 	})
 }
 
