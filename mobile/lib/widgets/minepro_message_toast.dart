@@ -6,11 +6,16 @@ import 'package:minepro_app/widgets/minepro_logo.dart';
 /// Displays a Mine Pro mining-radio style top notification banner for incoming
 /// messages, guaranteed to auto-dismiss in at most 5 seconds.
 class MineProMessageToastController {
+  static const _soundChannel = MethodChannel('id.minepro.minepro_app/sound');
   OverlayEntry? _entry;
 
   void dismiss() {
     _entry?.remove();
     _entry = null;
+  }
+
+  void _playChime() {
+    _soundChannel.invokeMethod<void>('playMessageChime').catchError((_) {});
   }
 
   void show({
@@ -31,7 +36,7 @@ class MineProMessageToastController {
     if (overlay == null) return;
 
     HapticFeedback.mediumImpact();
-    SystemSound.play(SystemSoundType.alert);
+    _playChime();
 
     late OverlayEntry entry;
     entry = OverlayEntry(
@@ -154,6 +159,7 @@ class _MineProDispatchBannerState extends State<_MineProDispatchBanner>
               direction: DismissDirection.up,
               onDismissed: (_) => widget.onDismissed(),
               child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
                 onTap: widget.onTap,
                 child: Container(
                   clipBehavior: Clip.antiAlias,

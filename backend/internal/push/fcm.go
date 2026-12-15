@@ -149,7 +149,8 @@ func (c *FCMClient) sendSingle(
 		"android": map[string]any{
 			"priority": "HIGH",
 			"notification": map[string]any{
-				"channel_id": "minepro_default",
+				"channel_id": "minepro_chat_v2",
+				"sound":      "minepro_chime",
 			},
 		},
 		"apns": map[string]any{

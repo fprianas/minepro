@@ -36,7 +36,7 @@
             android:value="2" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
-            android:value="minepro_default" />
+            android:value="minepro_chat_v2" />
         <meta-data
             android:name="firebase_messaging_installation_id_enabled"
             android:value="true" />

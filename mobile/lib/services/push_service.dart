@@ -10,6 +10,7 @@ class PushService {
   final ApiClient api;
   StreamSubscription<String>? _registeredSub;
   StreamSubscription<RemoteMessage>? _foregroundSub;
+  StreamSubscription<RemoteMessage>? _openedAppSub;
   String? _currentToken;
 
   PushService(this.api);
@@ -28,6 +29,8 @@ class PushService {
   Future<void> init({
     void Function(String title, String body, Map<String, dynamic> data)?
         onForegroundMessage,
+    void Function(String title, String body, Map<String, dynamic> data)?
+        onNotificationTap,
   }) async {
     // Only mobile & web support FirebaseMessaging cleanly; skip desktop targets.
     if (!kIsWeb &&
@@ -59,14 +62,37 @@ class PushService {
 
       _foregroundSub = FirebaseMessaging.onMessage.listen((message) {
         final notif = message.notification;
-        if (notif != null && onForegroundMessage != null) {
+        if (onForegroundMessage != null) {
           onForegroundMessage(
-            notif.title ?? 'Mine Pro',
-            notif.body ?? '',
+            notif?.title ?? (message.data['title'] ?? 'Mine Pro').toString(),
+            notif?.body ?? (message.data['body'] ?? '').toString(),
             message.data,
           );
         }
       });
+
+      _openedAppSub = FirebaseMessaging.onMessageOpenedApp.listen((message) {
+        if (onNotificationTap != null) {
+          onNotificationTap(
+            message.notification?.title ??
+                (message.data['title'] ?? 'Mine Pro').toString(),
+            message.notification?.body ??
+                (message.data['body'] ?? '').toString(),
+            message.data,
+          );
+        }
+      });
+
+      final initialMessage = await messaging.getInitialMessage();
+      if (initialMessage != null && onNotificationTap != null) {
+        onNotificationTap(
+          initialMessage.notification?.title ??
+              (initialMessage.data['title'] ?? 'Mine Pro').toString(),
+          initialMessage.notification?.body ??
+              (initialMessage.data['body'] ?? '').toString(),
+          initialMessage.data,
+        );
+      }
     } catch (_) {
       // Gracefully no-op when google-services.json is not yet present.
     }
@@ -84,5 +110,6 @@ class PushService {
   void dispose() {
     _registeredSub?.cancel();
     _foregroundSub?.cancel();
+    _openedAppSub?.cancel();
   }
 }

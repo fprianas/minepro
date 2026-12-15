@@ -70,20 +70,63 @@ class _HomeShellState extends State<HomeShell> {
       previewText: previewText.isNotEmpty ? previewText : '📷 Mengirim foto',
       subtitleTag: tag,
       duration: const Duration(seconds: 5),
-      onTap: () {
-        if (!mounted) return;
-        Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => ChatRoomScreen(
-              api: widget.api,
-              socket: _chatSocket,
-              currentUser: widget.currentUser,
-              friend: sender,
-            ),
-          ),
-        );
-      },
+      onTap: () => _openChatWithFriend(sender),
     );
+  }
+
+  void _openChatWithFriend(UserProfile friend) {
+    if (!mounted) return;
+    setState(() => _tabIndex = 1);
+    if (ChatRoomScreen.activeFriendId == friend.id) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ChatRoomScreen(
+          api: widget.api,
+          socket: _chatSocket,
+          currentUser: widget.currentUser,
+          friend: friend,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _handleNotificationTap(
+    String title,
+    String body,
+    Map<String, dynamic> data,
+  ) async {
+    if (!mounted) return;
+    final type = (data['type'] ?? '').toString();
+    if (type == 'new_message') {
+      final friendId = (data['friend_id'] ?? '').toString();
+      final username = (data['sender_username'] ?? '').toString();
+      if (friendId.isEmpty) {
+        setState(() => _tabIndex = 1);
+        _bumpRefresh();
+        return;
+      }
+      UserProfile friend = UserProfile(
+        id: friendId,
+        username: username,
+        fullName: title.isNotEmpty ? title : 'Chat',
+      );
+      if (username.isNotEmpty) {
+        try {
+          friend = await widget.api.fetchUserByUsername(username);
+        } catch (_) {}
+      }
+      _openChatWithFriend(friend);
+      return;
+    }
+    if (type == 'friend_request' || type == 'friend_accepted') {
+      setState(() => _tabIndex = 2);
+      _bumpRefresh();
+      return;
+    }
+    if (type == 'post_comment') {
+      setState(() => _tabIndex = 0);
+      _bumpRefresh();
+    }
   }
 
   @override
@@ -134,6 +177,7 @@ class _HomeShellState extends State<HomeShell> {
             ),
           );
         },
+        onNotificationTap: _handleNotificationTap,
       );
     _refreshUnreadCount();
     _wsSub = _chatSocket.events.listen((event) {
