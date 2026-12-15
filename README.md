@@ -32,7 +32,9 @@ Aplikasi sosial media & jejaring profesional pekerja tambang (**Flutter** + **Go
 ## Endpoint API Utama (`/api/v1`)
 
 - `GET /health` — Status API, PostgreSQL, Redis, dan MinIO.
-- `POST /api/v1/auth/register` — Registrasi akun pekerja tambang.
+- `POST /api/v1/auth/register` — Registrasi akun pekerja tambang (mengirim OTP 6 digit via Brevo jika `BREVO_API_KEY` diisi).
+- `POST /api/v1/auth/verify-email` — Verifikasi kode OTP 6 digit & terbitkan JWT.
+- `POST /api/v1/auth/resend-verification` — Kirim ulang kode OTP verifikasi (cooldown 60 detik).
 - `POST /api/v1/auth/login` — Login via email/username + password.
 - `GET /api/v1/auth/me` — Profil pengguna aktif (Bearer JWT).
 - `GET /api/v1/users/search?q=...` — Cari pekerja berdasarkan nama, jabatan, perusahaan, atau site.

@@ -12,6 +12,7 @@ import (
 
 	"github.com/fprianas/minepro/backend/internal/config"
 	"github.com/fprianas/minepro/backend/internal/database"
+	"github.com/fprianas/minepro/backend/internal/mailer"
 	"github.com/fprianas/minepro/backend/internal/server"
 	"github.com/fprianas/minepro/backend/internal/storage"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -65,7 +66,14 @@ func main() {
 		log.Fatalf("ensure minio bucket: %v", err)
 	}
 
-	router := server.NewRouter(cfg, dbPool, rdb, minioStore)
+	brevoMailer := mailer.NewBrevoMailer(cfg.BrevoAPIKey, cfg.EmailFromAddress, cfg.EmailFromName)
+	if brevoMailer.Enabled() {
+		log.Printf("Brevo email verification enabled (from: %s)", cfg.EmailFromAddress)
+	} else {
+		log.Println("Brevo email verification disabled (BREVO_API_KEY not set)")
+	}
+
+	router := server.NewRouter(cfg, dbPool, rdb, minioStore, brevoMailer)
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           router,

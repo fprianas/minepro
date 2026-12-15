@@ -27,6 +27,18 @@ class FriendRequestsBundle {
   });
 }
 
+class AuthResult {
+  final UserProfile? user;
+  final bool requiresVerification;
+  final String email;
+
+  const AuthResult({
+    this.user,
+    required this.requiresVerification,
+    required this.email,
+  });
+}
+
 class ApiClient {
   static const _tokenKey = 'minepro_access_token';
   static const _introDismissedKey = 'minepro_intro_dismissed';
@@ -90,7 +102,7 @@ class ApiClient {
     throw ApiException(errorMessage, statusCode: response.statusCode);
   }
 
-  Future<UserProfile> register({
+  Future<AuthResult> register({
     required String username,
     required String email,
     required String password,
@@ -113,12 +125,23 @@ class ApiClient {
       }),
     );
     final data = _decodeResponse(res);
+    if (data['requires_verification'] == true) {
+      return AuthResult(
+        requiresVerification: true,
+        email: (data['email'] ?? email).toString(),
+      );
+    }
     await saveToken(data['access_token'] as String);
     await setIntroDismissed(false);
-    return UserProfile.fromJson(data['user'] as Map<String, dynamic>);
+    final user = UserProfile.fromJson(data['user'] as Map<String, dynamic>);
+    return AuthResult(
+      user: user,
+      requiresVerification: false,
+      email: user.email,
+    );
   }
 
-  Future<UserProfile> login({
+  Future<AuthResult> login({
     required String identifier,
     required String password,
   }) async {
@@ -130,9 +153,50 @@ class ApiClient {
         'password': password,
       }),
     );
+    if (res.statusCode == 403 && res.body.isNotEmpty) {
+      final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+      if (decoded['requires_verification'] == true) {
+        return AuthResult(
+          requiresVerification: true,
+          email: (decoded['email'] ?? '').toString(),
+        );
+      }
+    }
     final data = _decodeResponse(res);
     await saveToken(data['access_token'] as String);
+    final user = UserProfile.fromJson(data['user'] as Map<String, dynamic>);
+    return AuthResult(
+      user: user,
+      requiresVerification: false,
+      email: user.email,
+    );
+  }
+
+  Future<UserProfile> verifyEmail({
+    required String email,
+    required String code,
+  }) async {
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/auth/verify-email'),
+      headers: _headers(),
+      body: jsonEncode({
+        'email': email,
+        'code': code,
+      }),
+    );
+    final data = _decodeResponse(res);
+    await saveToken(data['access_token'] as String);
+    await setIntroDismissed(false);
     return UserProfile.fromJson(data['user'] as Map<String, dynamic>);
+  }
+
+  Future<void> resendVerification(String email) async {
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/auth/resend-verification'),
+      headers: _headers(),
+      body: jsonEncode({'email': email}),
+    );
+    _decodeResponse(res);
   }
 
   Future<UserProfile> fetchMe() async {

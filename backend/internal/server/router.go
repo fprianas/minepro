@@ -6,6 +6,7 @@ import (
 
 	"github.com/fprianas/minepro/backend/internal/config"
 	"github.com/fprianas/minepro/backend/internal/handlers"
+	"github.com/fprianas/minepro/backend/internal/mailer"
 	"github.com/fprianas/minepro/backend/internal/middleware"
 	"github.com/fprianas/minepro/backend/internal/storage"
 	"github.com/gin-gonic/gin"
@@ -14,7 +15,7 @@ import (
 )
 
 // NewRouter builds the Gin engine with all MinePro MVP routes and middleware.
-func NewRouter(cfg *config.Config, db *pgxpool.Pool, rdb *redis.Client, st storage.ObjectStorage) *gin.Engine {
+func NewRouter(cfg *config.Config, db *pgxpool.Pool, rdb *redis.Client, st storage.ObjectStorage, ml *mailer.BrevoMailer) *gin.Engine {
 	if cfg.Env == "production" {
 		gin.SetMode(gin.ReleaseMode)
 	}
@@ -23,7 +24,7 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool, rdb *redis.Client, st stora
 	r.Use(gin.Logger(), gin.Recovery(), corsMiddleware(cfg.CORSAllowOrigin))
 
 	healthHandler := handlers.NewHealthHandler(db, rdb, st)
-	authHandler := handlers.NewAuthHandler(db, cfg)
+	authHandler := handlers.NewAuthHandler(db, cfg, ml)
 	userHandler := handlers.NewUserHandler(db)
 	friendHandler := handlers.NewFriendHandler(db)
 	postHandler := handlers.NewPostHandler(db)
@@ -36,6 +37,8 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool, rdb *redis.Client, st stora
 		authGroup := v1.Group("/auth")
 		{
 			authGroup.POST("/register", authHandler.Register)
+			authGroup.POST("/verify-email", authHandler.VerifyEmail)
+			authGroup.POST("/resend-verification", authHandler.ResendVerification)
 			authGroup.POST("/login", authHandler.Login)
 			authGroup.GET("/me", middleware.RequireAuth(cfg.JWTSecret), authHandler.Me)
 		}

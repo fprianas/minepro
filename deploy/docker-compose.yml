@@ -74,6 +74,9 @@ services:
       MINIO_PUBLIC_URL: ${MINIO_PUBLIC_URL:-http://192.168.100.127:9000}
       CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-*}
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-10}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-noreply@minepro.cloud}
+      EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-Mine Pro}
     ports:
       - "${API_PORT:-8080}:8080"
 

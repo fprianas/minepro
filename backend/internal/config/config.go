@@ -22,8 +22,11 @@ type Config struct {
 	MinIOBucket     string
 	MinIOUseSSL     bool
 	MinIOPublicURL  string
-	CORSAllowOrigin string
-	MaxUploadMB     int64
+	CORSAllowOrigin  string
+	MaxUploadMB      int64
+	BrevoAPIKey      string
+	EmailFromAddress string
+	EmailFromName    string
 }
 
 // Load reads environment variables and applies development defaults where safe.
@@ -42,8 +45,11 @@ func Load() (*Config, error) {
 		MinIOBucket:     getEnv("MINIO_BUCKET", "minepro-media"),
 		MinIOUseSSL:     getEnvBool("MINIO_USE_SSL", false),
 		MinIOPublicURL:  strings.TrimRight(getEnv("MINIO_PUBLIC_URL", "http://localhost:9000"), "/"),
-		CORSAllowOrigin: getEnv("CORS_ALLOW_ORIGINS", "*"),
-		MaxUploadMB:     int64(getEnvInt("MAX_UPLOAD_MB", 10)),
+		CORSAllowOrigin:  getEnv("CORS_ALLOW_ORIGINS", "*"),
+		MaxUploadMB:      int64(getEnvInt("MAX_UPLOAD_MB", 10)),
+		BrevoAPIKey:      getEnv("BREVO_API_KEY", ""),
+		EmailFromAddress: getEnv("EMAIL_FROM_ADDRESS", "noreply@minepro.cloud"),
+		EmailFromName:    getEnv("EMAIL_FROM_NAME", "Mine Pro"),
 	}
 
 	if cfg.Env == "production" && cfg.JWTSecret == "dev-only-change-me-in-production" {
