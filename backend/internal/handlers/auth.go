@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -20,7 +21,13 @@ import (
 	"github.com/fprianas/minepro/backend/internal/models"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+const (
+	maxEmailResends     = 3
+	emailResendCooldown = 60 * time.Second
 )
 
 var usernamePattern = regexp.MustCompile(`^[a-z0-9_]{3,32}$`)
@@ -164,6 +171,9 @@ func (h *AuthHandler) Register(c *gin.Context) {
 			"requires_verification": true,
 			"email":                 u.Email,
 			"message":               "Kode verifikasi telah dikirim ke email Anda",
+			"max_resends":           maxEmailResends,
+			"resends_remaining":     maxEmailResends,
+			"cooldown_seconds":      int(emailResendCooldown.Seconds()),
 		})
 		return
 	}
@@ -324,13 +334,21 @@ func (h *AuthHandler) ResendVerification(c *gin.Context) {
 		return
 	}
 
+	tx, err := h.db.Begin(c.Request.Context())
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+	defer tx.Rollback(c.Request.Context())
+
 	var userID uuid.UUID
 	var fullName string
 	var isEmailVerified bool
-	err := h.db.QueryRow(c.Request.Context(), `
+	err = tx.QueryRow(c.Request.Context(), `
 		SELECT id, full_name, is_email_verified
 		FROM users
 		WHERE email = $1
+		FOR UPDATE
 	`, email).Scan(&userID, &fullName, &isEmailVerified)
 	if err != nil {
 		if isNotFound(err) {
@@ -345,16 +363,31 @@ func (h *AuthHandler) ResendVerification(c *gin.Context) {
 		return
 	}
 
-	var lastCreated time.Time
-	err = h.db.QueryRow(c.Request.Context(), `
-		SELECT created_at FROM email_verifications
-		WHERE user_id = $1
-		ORDER BY created_at DESC
-		LIMIT 1
-	`, userID).Scan(&lastCreated)
-	if err == nil && time.Since(lastCreated) < 60*time.Second {
-		respondError(c, http.StatusTooManyRequests, "tunggu 60 detik sebelum mengirim ulang kode")
+	resendCount, lastCreated, err := fetchResendStats(c.Request.Context(), tx, userID)
+	if err != nil {
+		serverError(c, err)
 		return
+	}
+	if resendCount >= maxEmailResends {
+		c.JSON(http.StatusTooManyRequests, gin.H{
+			"error":             fmt.Sprintf("batas kirim ulang kode OTP maksimal %d kali per akun telah tercapai", maxEmailResends),
+			"resends_used":      resendCount,
+			"resends_remaining": 0,
+			"max_resends":       maxEmailResends,
+		})
+		return
+	}
+	if lastCreated != nil {
+		if waitSec := resendCooldownRemaining(*lastCreated, time.Now().UTC()); waitSec > 0 {
+			c.JSON(http.StatusTooManyRequests, gin.H{
+				"error":               fmt.Sprintf("tunggu %d detik sebelum mengirim ulang kode", waitSec),
+				"retry_after_seconds": waitSec,
+				"resends_used":        resendCount,
+				"resends_remaining":   remainingResends(resendCount),
+				"max_resends":         maxEmailResends,
+			})
+			return
+		}
 	}
 
 	code, err := generateOTPCode()
@@ -362,13 +395,6 @@ func (h *AuthHandler) ResendVerification(c *gin.Context) {
 		serverError(c, err)
 		return
 	}
-
-	tx, err := h.db.Begin(c.Request.Context())
-	if err != nil {
-		serverError(c, err)
-		return
-	}
-	defer tx.Rollback(c.Request.Context())
 
 	if _, err := tx.Exec(c.Request.Context(), `
 		UPDATE email_verifications SET used_at = NOW()
@@ -380,8 +406,8 @@ func (h *AuthHandler) ResendVerification(c *gin.Context) {
 
 	expiresAt := time.Now().UTC().Add(15 * time.Minute)
 	if _, err := tx.Exec(c.Request.Context(), `
-		INSERT INTO email_verifications (user_id, code_hash, expires_at)
-		VALUES ($1, $2, $3)
+		INSERT INTO email_verifications (user_id, code_hash, expires_at, is_resend)
+		VALUES ($1, $2, $3, TRUE)
 	`, userID, hashOTPCode(userID, code), expiresAt); err != nil {
 		serverError(c, err)
 		return
@@ -398,7 +424,14 @@ func (h *AuthHandler) ResendVerification(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"sent": true})
+	newUsed := resendCount + 1
+	c.JSON(http.StatusOK, gin.H{
+		"sent":              true,
+		"resends_used":      newUsed,
+		"resends_remaining": remainingResends(newUsed),
+		"max_resends":       maxEmailResends,
+		"cooldown_seconds":  int(emailResendCooldown.Seconds()),
+	})
 }
 
 // Login authenticates a worker by email or username and password.
@@ -444,10 +477,19 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	}
 
 	if !isEmailVerified && h.mailer != nil && h.mailer.Enabled() {
+		resendCount, lastCreated, statsErr := fetchResendStats(c.Request.Context(), h.db, u.ID)
+		waitSec := 0
+		if statsErr == nil && lastCreated != nil {
+			waitSec = resendCooldownRemaining(*lastCreated, time.Now().UTC())
+		}
 		c.JSON(http.StatusForbidden, gin.H{
 			"error":                 "email belum diverifikasi, masukkan kode OTP dari email Anda",
 			"requires_verification": true,
 			"email":                 u.Email,
+			"resends_used":          resendCount,
+			"resends_remaining":     remainingResends(resendCount),
+			"max_resends":           maxEmailResends,
+			"retry_after_seconds":   waitSec,
 		})
 		return
 	}
@@ -516,4 +558,42 @@ func generateOTPCode() (string, error) {
 func hashOTPCode(userID uuid.UUID, code string) string {
 	sum := sha256.Sum256([]byte(userID.String() + ":" + code))
 	return hex.EncodeToString(sum[:])
+}
+
+type rowQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+func fetchResendStats(ctx context.Context, q rowQuerier, userID uuid.UUID) (int, *time.Time, error) {
+	var resendCount int
+	var lastCreated *time.Time
+	err := q.QueryRow(ctx, `
+		SELECT COUNT(*) FILTER (WHERE is_resend), MAX(created_at)
+		FROM email_verifications
+		WHERE user_id = $1
+	`, userID).Scan(&resendCount, &lastCreated)
+	return resendCount, lastCreated, err
+}
+
+func remainingResends(used int) int {
+	rem := maxEmailResends - used
+	if rem < 0 {
+		return 0
+	}
+	return rem
+}
+
+func resendCooldownRemaining(lastCreated, now time.Time) int {
+	if lastCreated.IsZero() {
+		return 0
+	}
+	elapsed := now.Sub(lastCreated)
+	if elapsed >= emailResendCooldown {
+		return 0
+	}
+	rem := int((emailResendCooldown - elapsed + time.Second - 1) / time.Second)
+	if rem < 1 {
+		return 1
+	}
+	return rem
 }

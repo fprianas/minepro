@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:minepro_app/models/models.dart';
 import 'package:minepro_app/services/api_client.dart';
@@ -25,6 +27,9 @@ class _AuthScreenState extends State<AuthScreen> {
   String? _error;
   String? _infoMessage;
   String? _pendingVerifyEmail;
+  Timer? _resendTimer;
+  int _resendCooldown = 0;
+  int _resendsRemaining = 3;
 
   final _identifierController = TextEditingController();
   final _usernameController = TextEditingController();
@@ -38,6 +43,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   void dispose() {
+    _resendTimer?.cancel();
     _identifierController.dispose();
     _usernameController.dispose();
     _emailController.dispose();
@@ -80,10 +86,12 @@ class _AuthScreenState extends State<AuthScreen> {
       if (result.requiresVerification) {
         setState(() {
           _pendingVerifyEmail = result.email;
+          _resendsRemaining = result.resendsRemaining;
           _otpController.clear();
           _infoMessage =
               'Kode verifikasi 6 digit telah dikirim ke ${result.email}.';
         });
+        _startResendCooldown(result.retryAfterSeconds);
         return;
       }
       if (result.user != null) {
@@ -126,9 +134,30 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
+  void _startResendCooldown(int seconds) {
+    _resendTimer?.cancel();
+    if (seconds <= 0) {
+      if (mounted) setState(() => _resendCooldown = 0);
+      return;
+    }
+    if (mounted) setState(() => _resendCooldown = seconds);
+    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_resendCooldown <= 1) {
+        timer.cancel();
+        setState(() => _resendCooldown = 0);
+      } else {
+        setState(() => _resendCooldown--);
+      }
+    });
+  }
+
   Future<void> _resendOtp() async {
     final email = _pendingVerifyEmail;
-    if (email == null) return;
+    if (email == null || _resendCooldown > 0 || _resendsRemaining <= 0) return;
 
     setState(() {
       _loading = true;
@@ -137,11 +166,31 @@ class _AuthScreenState extends State<AuthScreen> {
     });
 
     try {
-      await widget.api.resendVerification(email);
+      final res = await widget.api.resendVerification(email);
       if (!mounted) return;
       setState(() {
-        _infoMessage = 'Kode verifikasi baru telah dikirim ke $email.';
+        _resendsRemaining = res.resendsRemaining;
+        _infoMessage = _resendsRemaining > 0
+            ? 'Kode verifikasi baru telah dikirim ke $email (sisa kirim ulang: $_resendsRemaining kali).'
+            : 'Kode verifikasi baru telah dikirim ke $email (batas kirim ulang 3 kali telah digunakan).';
       });
+      if (_resendsRemaining > 0) {
+        _startResendCooldown(res.cooldownSeconds);
+      } else {
+        _resendTimer?.cancel();
+        setState(() => _resendCooldown = 0);
+      }
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      final rem = (e.data?['resends_remaining'] as num?)?.toInt();
+      final wait = (e.data?['retry_after_seconds'] as num?)?.toInt();
+      setState(() {
+        if (rem != null) _resendsRemaining = rem;
+        _error = e.message;
+      });
+      if (wait != null && wait > 0) {
+        _startResendCooldown(wait);
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = e.toString());
@@ -336,16 +385,30 @@ class _AuthScreenState extends State<AuthScreen> {
             TextButton(
               onPressed: _loading
                   ? null
-                  : () => setState(() {
+                  : () {
+                      _resendTimer?.cancel();
+                      setState(() {
                         _pendingVerifyEmail = null;
+                        _resendCooldown = 0;
                         _error = null;
                         _infoMessage = null;
-                      }),
+                      });
+                    },
               child: const Text('Kembali'),
             ),
             TextButton(
-              onPressed: _loading ? null : _resendOtp,
-              child: const Text('Kirim Ulang Kode'),
+              onPressed: (_loading ||
+                      _resendCooldown > 0 ||
+                      _resendsRemaining <= 0)
+                  ? null
+                  : _resendOtp,
+              child: Text(
+                _resendsRemaining <= 0
+                    ? 'Batas Kirim Ulang (0/3)'
+                    : _resendCooldown > 0
+                        ? 'Kirim Ulang (${_resendCooldown}d • $_resendsRemaining/3)'
+                        : 'Kirim Ulang ($_resendsRemaining/3)',
+              ),
             ),
           ],
         ),

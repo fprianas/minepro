@@ -10,8 +10,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 class ApiException implements Exception {
   final String message;
   final int statusCode;
+  final Map<String, dynamic>? data;
 
-  const ApiException(this.message, {this.statusCode = 0});
+  const ApiException(this.message, {this.statusCode = 0, this.data});
 
   @override
   String toString() => message;
@@ -31,11 +32,15 @@ class AuthResult {
   final UserProfile? user;
   final bool requiresVerification;
   final String email;
+  final int resendsRemaining;
+  final int retryAfterSeconds;
 
   const AuthResult({
     this.user,
     required this.requiresVerification,
     required this.email,
+    this.resendsRemaining = 3,
+    this.retryAfterSeconds = 0,
   });
 }
 
@@ -99,7 +104,11 @@ class ApiClient {
     final errorMessage =
         (decoded['error'] ?? 'Request gagal (${response.statusCode})')
             .toString();
-    throw ApiException(errorMessage, statusCode: response.statusCode);
+    throw ApiException(
+      errorMessage,
+      statusCode: response.statusCode,
+      data: decoded,
+    );
   }
 
   Future<AuthResult> register({
@@ -129,6 +138,8 @@ class ApiClient {
       return AuthResult(
         requiresVerification: true,
         email: (data['email'] ?? email).toString(),
+        resendsRemaining: (data['resends_remaining'] as num?)?.toInt() ?? 3,
+        retryAfterSeconds: (data['cooldown_seconds'] as num?)?.toInt() ?? 60,
       );
     }
     await saveToken(data['access_token'] as String);
@@ -159,6 +170,10 @@ class ApiClient {
         return AuthResult(
           requiresVerification: true,
           email: (decoded['email'] ?? '').toString(),
+          resendsRemaining:
+              (decoded['resends_remaining'] as num?)?.toInt() ?? 3,
+          retryAfterSeconds:
+              (decoded['retry_after_seconds'] as num?)?.toInt() ?? 0,
         );
       }
     }
@@ -190,13 +205,19 @@ class ApiClient {
     return UserProfile.fromJson(data['user'] as Map<String, dynamic>);
   }
 
-  Future<void> resendVerification(String email) async {
+  Future<({int resendsRemaining, int cooldownSeconds})> resendVerification(
+    String email,
+  ) async {
     final res = await http.post(
       Uri.parse('${ApiConfig.baseUrl}/auth/resend-verification'),
       headers: _headers(),
       body: jsonEncode({'email': email}),
     );
-    _decodeResponse(res);
+    final data = _decodeResponse(res);
+    return (
+      resendsRemaining: (data['resends_remaining'] as num?)?.toInt() ?? 0,
+      cooldownSeconds: (data['cooldown_seconds'] as num?)?.toInt() ?? 60,
+    );
   }
 
   Future<UserProfile> fetchMe() async {

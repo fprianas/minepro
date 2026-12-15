@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:minepro_app/theme/minepro_theme.dart';
+import 'package:minepro_app/widgets/miner_avatar.dart';
 
 /// Crisp vector recreation of the circular amber-gold Mine Pro "M" ribbon logo
 /// (bright red left fold + crisp white right fold).
@@ -154,31 +155,46 @@ class MineProAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final initial =
         fullName.trim().isNotEmpty ? fullName.trim()[0].toUpperCase() : 'M';
+    final spec = MinerAvatarSpec.tryParse(avatarUrl);
 
-    final avatar = CircleAvatar(
-      radius: radius,
-      backgroundColor: MineProColors.cardElevated,
-      backgroundImage:
-          avatarUrl.isNotEmpty ? NetworkImage(avatarUrl) : null,
-      child: avatarUrl.isEmpty
-          ? Text(
-              initial,
-              style: TextStyle(
-                color: MineProColors.brandGold,
-                fontWeight: FontWeight.w800,
-                fontSize: radius * 0.72,
-              ),
-            )
-          : null,
-    );
+    Widget initialFallback() => CircleAvatar(
+          radius: radius,
+          backgroundColor: MineProColors.cardElevated,
+          child: Text(
+            initial,
+            style: TextStyle(
+              color: MineProColors.brandGold,
+              fontWeight: FontWeight.w800,
+              fontSize: radius * 0.72,
+            ),
+          ),
+        );
+
+    final Widget avatar;
+    if (spec != null) {
+      avatar = MinerAvatarGraphic(spec: spec, size: radius * 2);
+    } else if (avatarUrl.isNotEmpty) {
+      avatar = ClipOval(
+        child: SizedBox.square(
+          dimension: radius * 2,
+          child: Image.network(
+            avatarUrl,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => initialFallback(),
+          ),
+        ),
+      );
+    } else {
+      avatar = initialFallback();
+    }
 
     if (!showBorder) return avatar;
 
     return Container(
       padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         shape: BoxShape.circle,
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           colors: [MineProColors.brandGold, MineProColors.brandRed],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,

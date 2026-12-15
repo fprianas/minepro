@@ -4,6 +4,7 @@ import 'package:minepro_app/screens/chat_room_screen.dart';
 import 'package:minepro_app/services/api_client.dart';
 import 'package:minepro_app/services/chat_socket.dart';
 import 'package:minepro_app/theme/minepro_theme.dart';
+import 'package:minepro_app/widgets/avatar_picker_sheet.dart';
 import 'package:minepro_app/widgets/minepro_logo.dart';
 import 'package:minepro_app/widgets/post_card.dart';
 
@@ -58,6 +59,37 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
   }
 
+  Future<void> _openAvatarEditor(UserProfile user) async {
+    final chosen = await showAvatarPickerSheet(
+      context,
+      api: widget.api,
+      user: user,
+    );
+    if (chosen == null || !mounted) return;
+    try {
+      final updated = await widget.api.updateProfile(
+        fullName: user.fullName,
+        bio: user.bio,
+        jobTitle: user.jobTitle,
+        companyName: user.companyName,
+        siteLocation: user.siteLocation,
+        certifications: user.certifications,
+        avatarUrl: chosen,
+      );
+      if (!mounted) return;
+      widget.onProfileUpdated?.call(updated);
+      _reload();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Foto / avatar profil diperbarui')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal memperbarui avatar: $e')),
+      );
+    }
+  }
+
   Future<void> _openEditProfile(UserProfile user) async {
     final fullNameCtrl = TextEditingController(text: user.fullName);
     final bioCtrl = TextEditingController(text: user.bio);
@@ -67,6 +99,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final certsCtrl = TextEditingController(
       text: user.certifications.join(', '),
     );
+    String? pendingAvatarUrl;
     bool saving = false;
 
     final updated = await showModalBottomSheet<UserProfile>(
@@ -105,6 +138,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w800,
                       ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    MineProAvatar(
+                      fullName: fullNameCtrl.text.trim().isNotEmpty
+                          ? fullNameCtrl.text.trim()
+                          : user.fullName,
+                      avatarUrl: pendingAvatarUrl ?? user.avatarUrl,
+                      radius: 28,
+                      showBorder: true,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: saving
+                            ? null
+                            : () async {
+                                final chosen = await showAvatarPickerSheet(
+                                  ctx,
+                                  api: widget.api,
+                                  user: user.copyWith(
+                                    avatarUrl:
+                                        pendingAvatarUrl ?? user.avatarUrl,
+                                  ),
+                                );
+                                if (chosen != null && ctx.mounted) {
+                                  setSheetState(
+                                    () => pendingAvatarUrl = chosen,
+                                  );
+                                }
+                              },
+                        icon: const Icon(Icons.face_retouching_natural_rounded,
+                            size: 18),
+                        label: const Text('Ubah Foto / Avatar'),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 14),
                 TextField(
@@ -160,6 +231,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               companyName: companyCtrl.text.trim(),
                               siteLocation: siteCtrl.text.trim(),
                               certifications: certs,
+                              avatarUrl: pendingAvatarUrl,
                             );
                             if (ctx.mounted) Navigator.pop(ctx, res);
                           } finally {
@@ -361,11 +433,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.end,
                                 children: [
-                                  MineProAvatar(
-                                    fullName: user.fullName,
-                                    avatarUrl: user.avatarUrl,
-                                    radius: 36,
-                                    showBorder: true,
+                                  GestureDetector(
+                                    onTap: _isOwnProfile
+                                        ? () => _openAvatarEditor(user)
+                                        : null,
+                                    child: Stack(
+                                      clipBehavior: Clip.none,
+                                      children: [
+                                        MineProAvatar(
+                                          fullName: user.fullName,
+                                          avatarUrl: user.avatarUrl,
+                                          radius: 36,
+                                          showBorder: true,
+                                        ),
+                                        if (_isOwnProfile)
+                                          Positioned(
+                                            right: -2,
+                                            bottom: -2,
+                                            child: Container(
+                                              padding: const EdgeInsets.all(5),
+                                              decoration: BoxDecoration(
+                                                color: MineProColors.brandGold,
+                                                shape: BoxShape.circle,
+                                                border: Border.all(
+                                                  color:
+                                                      MineProColors.surfaceDark,
+                                                  width: 2,
+                                                ),
+                                              ),
+                                              child: const Icon(
+                                                Icons.camera_alt_rounded,
+                                                size: 13,
+                                                color:
+                                                    MineProColors.canvasDark,
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
                                   ),
                                   const SizedBox(width: 12),
                                   Expanded(
