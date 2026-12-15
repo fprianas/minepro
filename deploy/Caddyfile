@@ -1,0 +1,17 @@
+{
+    email fprianas@gmail.com
+}
+
+api.minepro.cloud {
+    encode gzip
+    reverse_proxy api:8080
+}
+
+media.minepro.cloud {
+    reverse_proxy minio:9000
+}
+
+minepro.cloud, www.minepro.cloud {
+    header Content-Type "text/html; charset=utf-8"
+    respond "<!doctype html><html><body style='font-family:sans-serif;background:#0B141A;color:#E9EDEF;display:flex;align-items:center;justify-content:center;height:100vh;margin:0'><div style='text-align:center'><h1 style='color:#F5A600'>Mine Pro</h1><p>Komunitas &amp; Jejaring Pekerja Tambang</p><p><a href='https://api.minepro.cloud/health' style='color:#F5A600'>API Health</a></p></div></body></html>" 200
+}

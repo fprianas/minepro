@@ -5,7 +5,7 @@ Aplikasi sosial media & jejaring profesional pekerja tambang (**Flutter** + **Go
 ## Struktur Repository
 
 - `backend/` — Backend REST API menggunakan Go (`gin`, `pgx/v5`, `minio-go/v7`, `go-redis/v9`, JWT) beserta auto-migration SQL di `backend/migrations/`.
-- `deploy/` — Konfigurasi Docker Compose (`postgres`, `redis`, `minio` / RustFS S3-compatible, `api`) dan skrip `deploy.sh` untuk server uji coba.
+- `deploy/` — Konfigurasi Docker Compose (`postgres`, `redis`, `minio` / RustFS S3-compatible, `api`, `caddy` HTTPS) dan skrip `deploy.sh` untuk VPS.
 - `mobile/` — Aplikasi Flutter (`MineProApp`) yang terhubung ke API backend.
 
 ## Deploy Backend ke VPS (`202.10.34.10`) via Git + Docker
