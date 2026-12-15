@@ -140,28 +140,36 @@ func (c *FCMClient) sendSingle(
 	endpoint, accessToken, deviceToken, title, body string,
 	data map[string]string,
 ) (stale bool, err error) {
-	payload := map[string]any{
-		"message": map[string]any{
-			"token": deviceToken,
+	message := map[string]any{
+		"notification": map[string]any{
+			"title": title,
+			"body":  body,
+		},
+		"data": data,
+		"android": map[string]any{
+			"priority": "HIGH",
 			"notification": map[string]any{
-				"title": title,
-				"body":  body,
+				"channel_id": "minepro_default",
 			},
-			"data": data,
-			"android": map[string]any{
-				"priority": "HIGH",
-				"notification": map[string]any{
-					"channel_id": "minepro_default",
-				},
-			},
-			"apns": map[string]any{
-				"payload": map[string]any{
-					"aps": map[string]any{
-						"sound": "default",
-					},
+		},
+		"apns": map[string]any{
+			"payload": map[string]any{
+				"aps": map[string]any{
+					"sound": "default",
 				},
 			},
 		},
+	}
+
+	// Legacy/Web FCM registration tokens contain ':', while modern FIDs from register()/onRegistered do not.
+	if strings.Contains(deviceToken, ":") {
+		message["token"] = deviceToken
+	} else {
+		message["fid"] = deviceToken
+	}
+
+	payload := map[string]any{
+		"message": message,
 	}
 
 	raw, err := json.Marshal(payload)
