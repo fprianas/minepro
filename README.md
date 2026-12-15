@@ -54,6 +54,10 @@ Aplikasi sosial media & jejaring profesional pekerja tambang (**Flutter** + **Go
 - `POST|DELETE /api/v1/posts/:id/like` — Like / unlike postingan.
 - `POST|DELETE /api/v1/posts/:id/bookmark` & `GET /api/v1/bookmarks` — Simpan postingan.
 - `GET|POST /api/v1/posts/:id/comments` — Daftar & tambah komentar.
+- `GET /api/v1/ws` — WebSocket real-time untuk pesan chat & status terbaca.
+- `GET /api/v1/chats` — Daftar percakapan (khusus teman yang disetujui) + jumlah belum dibaca.
+- `GET|POST /api/v1/chats/:friendId/messages` — Riwayat & kirim pesan chat (khusus teman).
+- `POST /api/v1/chats/:friendId/read` — Tandai pesan sudah dibaca (centang biru).
 
 ## Menjalankan Aplikasi Flutter (`mobile/`)
 

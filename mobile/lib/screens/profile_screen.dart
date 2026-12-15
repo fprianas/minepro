@@ -1,12 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:minepro_app/models/models.dart';
+import 'package:minepro_app/screens/chat_room_screen.dart';
 import 'package:minepro_app/services/api_client.dart';
+import 'package:minepro_app/services/chat_socket.dart';
 import 'package:minepro_app/theme/minepro_theme.dart';
 import 'package:minepro_app/widgets/post_card.dart';
 
 class ProfileScreen extends StatefulWidget {
   final ApiClient api;
   final UserProfile currentUser;
+  final ChatSocketService? chatSocket;
   final String? username;
   final VoidCallback? onLogout;
   final void Function(UserProfile updated)? onProfileUpdated;
@@ -15,6 +18,7 @@ class ProfileScreen extends StatefulWidget {
     super.key,
     required this.api,
     required this.currentUser,
+    this.chatSocket,
     this.username,
     this.onLogout,
     this.onProfileUpdated,
@@ -179,13 +183,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     switch (user.friendshipStatus) {
       case 'accepted':
-        return OutlinedButton.icon(
-          onPressed: () async {
-            await widget.api.removeFriend(user.id);
-            _reload();
-          },
-          icon: const Icon(Icons.check_circle_outline_rounded),
-          label: const Text('Berteman · Hapus Teman'),
+        return Row(
+          children: [
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ChatRoomScreen(
+                        api: widget.api,
+                        socket: widget.chatSocket,
+                        currentUser: widget.currentUser,
+                        friend: user,
+                      ),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.chat_rounded, size: 18),
+                label: const Text('Kirim Pesan'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton(
+              onPressed: () async {
+                await widget.api.removeFriend(user.id);
+                _reload();
+              },
+              child: const Text('Hapus Teman'),
+            ),
+          ],
         );
       case 'pending_sent':
         return OutlinedButton.icon(

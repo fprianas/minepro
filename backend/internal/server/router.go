@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/fprianas/minepro/backend/internal/chat"
 	"github.com/fprianas/minepro/backend/internal/config"
 	"github.com/fprianas/minepro/backend/internal/handlers"
 	"github.com/fprianas/minepro/backend/internal/mailer"
@@ -15,7 +16,7 @@ import (
 )
 
 // NewRouter builds the Gin engine with all MinePro MVP routes and middleware.
-func NewRouter(cfg *config.Config, db *pgxpool.Pool, rdb *redis.Client, st storage.ObjectStorage, ml *mailer.BrevoMailer) *gin.Engine {
+func NewRouter(cfg *config.Config, db *pgxpool.Pool, rdb *redis.Client, st storage.ObjectStorage, ml *mailer.BrevoMailer, chatHub *chat.Hub) *gin.Engine {
 	if cfg.Env == "production" {
 		gin.SetMode(gin.ReleaseMode)
 	}
@@ -29,6 +30,7 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool, rdb *redis.Client, st stora
 	friendHandler := handlers.NewFriendHandler(db)
 	postHandler := handlers.NewPostHandler(db)
 	mediaHandler := handlers.NewMediaHandler(st, cfg)
+	chatHandler := handlers.NewChatHandler(db, cfg, chatHub)
 
 	r.GET("/health", healthHandler.Check)
 
@@ -79,6 +81,15 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool, rdb *redis.Client, st stora
 
 		v1.GET("/bookmarks", middleware.RequireAuth(cfg.JWTSecret), postHandler.ListBookmarks)
 		v1.POST("/media/upload", middleware.RequireAuth(cfg.JWTSecret), mediaHandler.Upload)
+
+		v1.GET("/ws", chatHandler.ServeWS)
+		chats := v1.Group("/chats", middleware.RequireAuth(cfg.JWTSecret))
+		{
+			chats.GET("", chatHandler.ListThreads)
+			chats.GET("/:friendId/messages", chatHandler.ListMessages)
+			chats.POST("/:friendId/messages", chatHandler.SendMessage)
+			chats.POST("/:friendId/read", chatHandler.MarkRead)
+		}
 	}
 
 	return r

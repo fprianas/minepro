@@ -480,4 +480,77 @@ class ApiClient {
     final data = _decodeResponse(res);
     return CommentItem.fromJson(data['comment'] as Map<String, dynamic>);
   }
+
+  // Friend-only WhatsApp-style chat
+  Uri? get webSocketUri {
+    final tok = _token;
+    if (tok == null || tok.isEmpty) return null;
+    final base = Uri.parse(ApiConfig.baseUrl);
+    final scheme = base.scheme == 'https' ? 'wss' : 'ws';
+    return base.replace(
+      scheme: scheme,
+      path: '${base.path}/ws',
+      queryParameters: {'token': tok},
+    );
+  }
+
+  Future<(List<ChatThreadItem>, int)> fetchChatThreads() async {
+    final res = await http.get(
+      Uri.parse('${ApiConfig.baseUrl}/chats'),
+      headers: _headers(jsonBody: false),
+    );
+    final data = _decodeResponse(res);
+    final list = data['threads'] as List<dynamic>? ?? const [];
+    final threads = list
+        .cast<Map<String, dynamic>>()
+        .map(ChatThreadItem.fromJson)
+        .toList();
+    final totalUnread = (data['total_unread'] as num?)?.toInt() ?? 0;
+    return (threads, totalUnread);
+  }
+
+  Future<List<ChatMessageItem>> fetchChatMessages(
+    String friendId, {
+    int limit = 50,
+    int offset = 0,
+  }) async {
+    final uri = Uri.parse('${ApiConfig.baseUrl}/chats/$friendId/messages').replace(
+      queryParameters: {
+        'limit': limit.toString(),
+        'offset': offset.toString(),
+      },
+    );
+    final res = await http.get(uri, headers: _headers(jsonBody: false));
+    final data = _decodeResponse(res);
+    final list = data['messages'] as List<dynamic>? ?? const [];
+    return list
+        .cast<Map<String, dynamic>>()
+        .map(ChatMessageItem.fromJson)
+        .toList();
+  }
+
+  Future<ChatMessageItem> sendChatMessage(
+    String friendId, {
+    String body = '',
+    String mediaUrl = '',
+  }) async {
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/chats/$friendId/messages'),
+      headers: _headers(),
+      body: jsonEncode({
+        'body': body,
+        'media_url': mediaUrl,
+      }),
+    );
+    final data = _decodeResponse(res);
+    return ChatMessageItem.fromJson(data['message'] as Map<String, dynamic>);
+  }
+
+  Future<void> markChatRead(String friendId) async {
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/chats/$friendId/read'),
+      headers: _headers(),
+    );
+    _decodeResponse(res);
+  }
 }

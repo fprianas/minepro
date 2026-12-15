@@ -74,3 +74,21 @@ type Comment struct {
 	Content   string     `json:"content"`
 	CreatedAt time.Time  `json:"created_at"`
 }
+
+// ChatMessage represents a 1-on-1 message between accepted friends.
+type ChatMessage struct {
+	ID          uuid.UUID  `json:"id"`
+	SenderID    uuid.UUID  `json:"sender_id"`
+	RecipientID uuid.UUID  `json:"recipient_id"`
+	Body        string     `json:"body"`
+	MediaURL    string     `json:"media_url"`
+	ReadAt      *time.Time `json:"read_at,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
+}
+
+// ChatThread represents a friend conversation entry in the WhatsApp-style chat list.
+type ChatThread struct {
+	Friend      User         `json:"friend"`
+	LastMessage *ChatMessage `json:"last_message,omitempty"`
+	UnreadCount int          `json:"unread_count"`
+}

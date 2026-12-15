@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/fprianas/minepro/backend/internal/chat"
 	"github.com/fprianas/minepro/backend/internal/config"
 	"github.com/fprianas/minepro/backend/internal/database"
 	"github.com/fprianas/minepro/backend/internal/mailer"
@@ -73,7 +74,8 @@ func main() {
 		log.Println("Brevo email verification disabled (BREVO_API_KEY not set)")
 	}
 
-	router := server.NewRouter(cfg, dbPool, rdb, minioStore, brevoMailer)
+	chatHub := chat.NewHub()
+	router := server.NewRouter(cfg, dbPool, rdb, minioStore, brevoMailer, chatHub)
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           router,

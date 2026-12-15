@@ -1,17 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:minepro_app/models/models.dart';
+import 'package:minepro_app/screens/chat_room_screen.dart';
 import 'package:minepro_app/screens/profile_screen.dart';
 import 'package:minepro_app/services/api_client.dart';
+import 'package:minepro_app/services/chat_socket.dart';
 import 'package:minepro_app/theme/minepro_theme.dart';
 
 class ExploreScreen extends StatefulWidget {
   final ApiClient api;
   final UserProfile currentUser;
+  final ChatSocketService? chatSocket;
 
   const ExploreScreen({
     super.key,
     required this.api,
     required this.currentUser,
+    this.chatSocket,
   });
 
   @override
@@ -58,6 +62,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             builder: (_) => ProfileScreen(
               api: widget.api,
               currentUser: widget.currentUser,
+              chatSocket: widget.chatSocket,
               username: username,
             ),
           ),
@@ -341,12 +346,36 @@ class _ExploreScreenState extends State<ExploreScreen> {
     }
     switch (u.friendshipStatus) {
       case 'accepted':
-        return OutlinedButton(
-          onPressed: () async {
-            await widget.api.removeFriend(u.id);
-            _reloadAll();
-          },
-          child: const Text('Teman'),
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              tooltip: 'Chat',
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ChatRoomScreen(
+                      api: widget.api,
+                      socket: widget.chatSocket,
+                      currentUser: widget.currentUser,
+                      friend: u,
+                    ),
+                  ),
+                );
+              },
+              icon: const Icon(
+                Icons.chat_rounded,
+                color: MineProColors.brandGold,
+              ),
+            ),
+            OutlinedButton(
+              onPressed: () async {
+                await widget.api.removeFriend(u.id);
+                _reloadAll();
+              },
+              child: const Text('Teman'),
+            ),
+          ],
         );
       case 'pending_sent':
         return OutlinedButton(

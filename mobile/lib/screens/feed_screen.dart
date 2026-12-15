@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:minepro_app/models/models.dart';
 import 'package:minepro_app/screens/profile_screen.dart';
 import 'package:minepro_app/services/api_client.dart';
+import 'package:minepro_app/services/chat_socket.dart';
 import 'package:minepro_app/theme/minepro_theme.dart';
 import 'package:minepro_app/widgets/minepro_intro_card.dart';
 import 'package:minepro_app/widgets/minepro_logo.dart';
@@ -11,12 +12,14 @@ import 'package:minepro_app/widgets/post_card.dart';
 class FeedScreen extends StatefulWidget {
   final ApiClient api;
   final UserProfile currentUser;
+  final ChatSocketService? chatSocket;
   final VoidCallback? onOpenExplore;
 
   const FeedScreen({
     super.key,
     required this.api,
     required this.currentUser,
+    this.chatSocket,
     this.onOpenExplore,
   });
 
@@ -292,6 +295,7 @@ class _FeedScreenState extends State<FeedScreen> {
         builder: (_) => ProfileScreen(
           api: widget.api,
           currentUser: widget.currentUser,
+          chatSocket: widget.chatSocket,
           username: username,
         ),
       ),

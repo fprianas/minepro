@@ -240,3 +240,76 @@ class CommentItem {
     );
   }
 }
+
+class ChatMessageItem {
+  final String id;
+  final String senderId;
+  final String recipientId;
+  final String body;
+  final String mediaUrl;
+  final DateTime? readAt;
+  final DateTime createdAt;
+
+  const ChatMessageItem({
+    required this.id,
+    required this.senderId,
+    required this.recipientId,
+    required this.body,
+    required this.mediaUrl,
+    this.readAt,
+    required this.createdAt,
+  });
+
+  ChatMessageItem copyWith({DateTime? readAt}) {
+    return ChatMessageItem(
+      id: id,
+      senderId: senderId,
+      recipientId: recipientId,
+      body: body,
+      mediaUrl: mediaUrl,
+      readAt: readAt ?? this.readAt,
+      createdAt: createdAt,
+    );
+  }
+
+  factory ChatMessageItem.fromJson(Map<String, dynamic> json) {
+    return ChatMessageItem(
+      id: (json['id'] ?? '').toString(),
+      senderId: (json['sender_id'] ?? '').toString(),
+      recipientId: (json['recipient_id'] ?? '').toString(),
+      body: (json['body'] ?? '').toString(),
+      mediaUrl: (json['media_url'] ?? '').toString(),
+      readAt: json['read_at'] != null
+          ? DateTime.tryParse(json['read_at'].toString())
+          : null,
+      createdAt: DateTime.tryParse((json['created_at'] ?? '').toString()) ??
+          DateTime.now(),
+    );
+  }
+}
+
+class ChatThreadItem {
+  final UserProfile friend;
+  final ChatMessageItem? lastMessage;
+  final int unreadCount;
+
+  const ChatThreadItem({
+    required this.friend,
+    this.lastMessage,
+    this.unreadCount = 0,
+  });
+
+  factory ChatThreadItem.fromJson(Map<String, dynamic> json) {
+    return ChatThreadItem(
+      friend: UserProfile.fromJson(
+        (json['friend'] as Map<String, dynamic>?) ?? const {},
+      ),
+      lastMessage: json['last_message'] != null
+          ? ChatMessageItem.fromJson(
+              json['last_message'] as Map<String, dynamic>,
+            )
+          : null,
+      unreadCount: (json['unread_count'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
