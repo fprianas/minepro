@@ -26,7 +26,7 @@ Aplikasi sosial media & jejaring profesional pekerja tambang (**Flutter** + **Go
    ```
 4. Cek health endpoint:
    ```bash
-   curl http://202.10.34.10:8080/health
+   curl https://api.minepro.cloud/health
    ```
 
 ## Endpoint API Utama (`/api/v1`)
@@ -61,7 +61,7 @@ flutter pub get
 flutter run
 ```
 
-Secara default `ApiConfig.baseUrl` mengarah ke `http://202.10.34.10:8080/api/v1`. Untuk menggantinya saat run/build:
+Secara default `ApiConfig.baseUrl` mengarah ke `https://api.minepro.cloud/api/v1`. Untuk menggantinya saat run/build:
 ```bash
 flutter run --dart-define=API_BASE_URL=http://IP_ATAU_DOMAIN:8080/api/v1
 ```

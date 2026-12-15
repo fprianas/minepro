@@ -3,6 +3,6 @@ class ApiConfig {
   /// Override with `--dart-define=API_BASE_URL=https://api.example.com/api/v1`.
   static const String baseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://202.10.34.10:8080/api/v1',
+    defaultValue: 'https://api.minepro.cloud/api/v1',
   );
 }
