@@ -30,7 +30,11 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     final pages = [
-      FeedScreen(api: widget.api, currentUser: widget.currentUser),
+      FeedScreen(
+        api: widget.api,
+        currentUser: widget.currentUser,
+        onOpenExplore: () => setState(() => _tabIndex = 1),
+      ),
       ExploreScreen(api: widget.api, currentUser: widget.currentUser),
       BookmarksScreen(api: widget.api, currentUser: widget.currentUser),
       ProfileScreen(
@@ -53,9 +57,9 @@ class _HomeShellState extends State<HomeShell> {
             label: 'Beranda',
           ),
           NavigationDestination(
-            icon: Icon(Icons.explore_outlined),
-            selectedIcon: Icon(Icons.explore_rounded),
-            label: 'Jelajah',
+            icon: Icon(Icons.group_outlined),
+            selectedIcon: Icon(Icons.group_rounded),
+            label: 'Teman',
           ),
           NavigationDestination(
             icon: Icon(Icons.bookmark_border_rounded),

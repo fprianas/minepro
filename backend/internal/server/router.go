@@ -25,6 +25,7 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool, rdb *redis.Client, st stora
 	healthHandler := handlers.NewHealthHandler(db, rdb, st)
 	authHandler := handlers.NewAuthHandler(db, cfg)
 	userHandler := handlers.NewUserHandler(db)
+	friendHandler := handlers.NewFriendHandler(db)
 	postHandler := handlers.NewPostHandler(db)
 	mediaHandler := handlers.NewMediaHandler(st, cfg)
 
@@ -58,8 +59,19 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool, rdb *redis.Client, st stora
 			posts.DELETE("/:id/like", middleware.RequireAuth(cfg.JWTSecret), postHandler.UnlikePost)
 			posts.POST("/:id/bookmark", middleware.RequireAuth(cfg.JWTSecret), postHandler.BookmarkPost)
 			posts.DELETE("/:id/bookmark", middleware.RequireAuth(cfg.JWTSecret), postHandler.UnbookmarkPost)
-			posts.GET("/:id/comments", postHandler.ListComments)
+			posts.GET("/:id/comments", middleware.OptionalAuth(cfg.JWTSecret), postHandler.ListComments)
 			posts.POST("/:id/comments", middleware.RequireAuth(cfg.JWTSecret), postHandler.CreateComment)
+		}
+
+		friends := v1.Group("/friends", middleware.RequireAuth(cfg.JWTSecret))
+		{
+			friends.GET("", friendHandler.ListFriends)
+			friends.GET("/suggestions", friendHandler.Suggestions)
+			friends.GET("/requests", friendHandler.ListRequests)
+			friends.POST("/request/:userId", friendHandler.SendRequest)
+			friends.POST("/requests/:userId/accept", friendHandler.AcceptRequest)
+			friends.POST("/requests/:userId/decline", friendHandler.DeclineRequest)
+			friends.DELETE("/:userId", friendHandler.RemoveFriend)
 		}
 
 		v1.GET("/bookmarks", middleware.RequireAuth(cfg.JWTSecret), postHandler.ListBookmarks)

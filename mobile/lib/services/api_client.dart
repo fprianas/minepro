@@ -17,8 +17,19 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
+class FriendRequestsBundle {
+  final List<FriendRequestItem> incoming;
+  final List<FriendRequestItem> outgoing;
+
+  const FriendRequestsBundle({
+    required this.incoming,
+    required this.outgoing,
+  });
+}
+
 class ApiClient {
   static const _tokenKey = 'minepro_access_token';
+  static const _introDismissedKey = 'minepro_intro_dismissed';
   String? _token;
 
   String? get token => _token;
@@ -39,6 +50,16 @@ class ApiClient {
     _token = null;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_tokenKey);
+  }
+
+  Future<bool> isIntroDismissed() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_introDismissedKey) ?? false;
+  }
+
+  Future<void> setIntroDismissed(bool dismissed) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_introDismissedKey, dismissed);
   }
 
   Map<String, String> _headers({bool jsonBody = true}) {
@@ -93,6 +114,7 @@ class ApiClient {
     );
     final data = _decodeResponse(res);
     await saveToken(data['access_token'] as String);
+    await setIntroDismissed(false);
     return UserProfile.fromJson(data['user'] as Map<String, dynamic>);
   }
 
@@ -178,13 +200,85 @@ class ApiClient {
         .toList();
   }
 
-  Future<bool> setFollow(String userId, {required bool follow}) async {
-    final uri = Uri.parse('${ApiConfig.baseUrl}/users/$userId/follow');
-    final res = follow
-        ? await http.post(uri, headers: _headers())
-        : await http.delete(uri, headers: _headers(jsonBody: false));
+  // Friendships & Suggest Friend
+  Future<List<UserProfile>> fetchFriendSuggestions({int limit = 15}) async {
+    final uri = Uri.parse('${ApiConfig.baseUrl}/friends/suggestions').replace(
+      queryParameters: {'limit': limit.toString()},
+    );
+    final res = await http.get(uri, headers: _headers(jsonBody: false));
     final data = _decodeResponse(res);
-    return data['following'] == true;
+    final list = data['suggestions'] as List<dynamic>? ?? const [];
+    return list
+        .cast<Map<String, dynamic>>()
+        .map(UserProfile.fromJson)
+        .toList();
+  }
+
+  Future<List<UserProfile>> fetchFriends() async {
+    final res = await http.get(
+      Uri.parse('${ApiConfig.baseUrl}/friends'),
+      headers: _headers(jsonBody: false),
+    );
+    final data = _decodeResponse(res);
+    final list = data['friends'] as List<dynamic>? ?? const [];
+    return list
+        .cast<Map<String, dynamic>>()
+        .map(UserProfile.fromJson)
+        .toList();
+  }
+
+  Future<FriendRequestsBundle> fetchFriendRequests() async {
+    final res = await http.get(
+      Uri.parse('${ApiConfig.baseUrl}/friends/requests'),
+      headers: _headers(jsonBody: false),
+    );
+    final data = _decodeResponse(res);
+    final incomingList = data['incoming'] as List<dynamic>? ?? const [];
+    final outgoingList = data['outgoing'] as List<dynamic>? ?? const [];
+    return FriendRequestsBundle(
+      incoming: incomingList
+          .cast<Map<String, dynamic>>()
+          .map(FriendRequestItem.fromJson)
+          .toList(),
+      outgoing: outgoingList
+          .cast<Map<String, dynamic>>()
+          .map(FriendRequestItem.fromJson)
+          .toList(),
+    );
+  }
+
+  Future<String> sendFriendRequest(String userId) async {
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/friends/request/$userId'),
+      headers: _headers(),
+    );
+    final data = _decodeResponse(res);
+    return (data['friendship_status'] ?? 'pending_sent').toString();
+  }
+
+  Future<String> acceptFriendRequest(String userId) async {
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/friends/requests/$userId/accept'),
+      headers: _headers(),
+    );
+    final data = _decodeResponse(res);
+    return (data['friendship_status'] ?? 'accepted').toString();
+  }
+
+  Future<void> declineFriendRequest(String userId) async {
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/friends/requests/$userId/decline'),
+      headers: _headers(),
+    );
+    _decodeResponse(res);
+  }
+
+  Future<void> removeFriend(String userId) async {
+    final res = await http.delete(
+      Uri.parse('${ApiConfig.baseUrl}/friends/$userId'),
+      headers: _headers(jsonBody: false),
+    );
+    _decodeResponse(res);
   }
 
   Future<String> uploadMedia(XFile file) async {
@@ -210,7 +304,7 @@ class ApiClient {
   }
 
   Future<List<PostItem>> fetchFeed({
-    String feed = 'all',
+    String feed = 'friends',
     String category = '',
     String query = '',
     String author = '',
@@ -239,6 +333,7 @@ class ApiClient {
   Future<PostItem> createPost({
     required String category,
     required String content,
+    String visibility = 'friends',
     List<String> mediaUrls = const [],
     String locationTag = '',
   }) async {
@@ -247,6 +342,7 @@ class ApiClient {
       headers: _headers(),
       body: jsonEncode({
         'category': category,
+        'visibility': visibility,
         'content': content,
         'media_urls': mediaUrls,
         'location_tag': locationTag,

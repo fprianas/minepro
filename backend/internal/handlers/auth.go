@@ -185,6 +185,7 @@ func (h *AuthHandler) Me(c *gin.Context) {
 		       u.company_name, u.site_location, u.certifications, u.account_tier, u.is_verified,
 		       (SELECT COUNT(*) FROM follows WHERE following_id = u.id) AS followers_count,
 		       (SELECT COUNT(*) FROM follows WHERE follower_id = u.id) AS following_count,
+		       (SELECT COUNT(*) FROM friendships WHERE (requester_id = u.id OR addressee_id = u.id) AND status = 'accepted') AS friends_count,
 		       (SELECT COUNT(*) FROM posts WHERE author_id = u.id) AS posts_count,
 		       u.created_at
 		FROM users u
@@ -193,7 +194,7 @@ func (h *AuthHandler) Me(c *gin.Context) {
 		&u.ID, &u.Username, &u.Email, &u.FullName, &u.Bio, &u.AvatarURL,
 		&u.JobTitle, &u.CompanyName, &u.SiteLocation, &u.Certifications,
 		&u.AccountTier, &u.IsVerified,
-		&u.FollowersCount, &u.FollowingCount, &u.PostsCount, &u.CreatedAt,
+		&u.FollowersCount, &u.FollowingCount, &u.FriendsCount, &u.PostsCount, &u.CreatedAt,
 	)
 	if err != nil {
 		if isNotFound(err) {

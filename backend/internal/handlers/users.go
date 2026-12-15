@@ -31,6 +31,21 @@ type updateProfileRequest struct {
 	Certifications *[]string `json:"certifications"`
 }
 
+const friendshipStatusExpr = `
+	COALESCE((
+		SELECT CASE
+			WHEN f.status = 'accepted' THEN 'accepted'
+			WHEN f.status = 'pending' AND f.requester_id = $2 THEN 'pending_sent'
+			WHEN f.status = 'pending' AND f.addressee_id = $2 THEN 'pending_received'
+			ELSE 'none'
+		END
+		FROM friendships f
+		WHERE $2 IS NOT NULL
+		  AND LEAST(f.requester_id, f.addressee_id) = LEAST($2::uuid, u.id)
+		  AND GREATEST(f.requester_id, f.addressee_id) = GREATEST($2::uuid, u.id)
+	), 'none')
+`
+
 // GetByUsername returns a worker's public profile.
 func (h *UserHandler) GetByUsername(c *gin.Context) {
 	username := strings.ToLower(strings.TrimSpace(c.Param("username")))
@@ -47,8 +62,10 @@ func (h *UserHandler) GetByUsername(c *gin.Context) {
 		       u.company_name, u.site_location, u.certifications, u.account_tier, u.is_verified,
 		       (SELECT COUNT(*) FROM follows WHERE following_id = u.id) AS followers_count,
 		       (SELECT COUNT(*) FROM follows WHERE follower_id = u.id) AS following_count,
+		       (SELECT COUNT(*) FROM friendships WHERE (requester_id = u.id OR addressee_id = u.id) AND status = 'accepted') AS friends_count,
 		       (SELECT COUNT(*) FROM posts WHERE author_id = u.id) AS posts_count,
 		       COALESCE((SELECT TRUE FROM follows WHERE follower_id = $2 AND following_id = u.id), FALSE) AS is_following,
+		       `+friendshipStatusExpr+` AS friendship_status,
 		       u.created_at
 		FROM users u
 		WHERE u.username = $1
@@ -56,7 +73,8 @@ func (h *UserHandler) GetByUsername(c *gin.Context) {
 		&u.ID, &u.Username, &u.FullName, &u.Bio, &u.AvatarURL,
 		&u.JobTitle, &u.CompanyName, &u.SiteLocation, &u.Certifications,
 		&u.AccountTier, &u.IsVerified,
-		&u.FollowersCount, &u.FollowingCount, &u.PostsCount, &u.IsFollowing, &u.CreatedAt,
+		&u.FollowersCount, &u.FollowingCount, &u.FriendsCount, &u.PostsCount,
+		&u.IsFollowing, &u.FriendshipStatus, &u.CreatedAt,
 	)
 	if err != nil {
 		if isNotFound(err) {
@@ -139,6 +157,18 @@ func (h *UserHandler) SearchUsers(c *gin.Context) {
 		SELECT u.id, u.username, u.full_name, u.bio, u.avatar_url, u.job_title,
 		       u.company_name, u.site_location, u.certifications, u.account_tier, u.is_verified,
 		       COALESCE((SELECT TRUE FROM follows WHERE follower_id = $4 AND following_id = u.id), FALSE) AS is_following,
+		       COALESCE((
+		           SELECT CASE
+		               WHEN f.status = 'accepted' THEN 'accepted'
+		               WHEN f.status = 'pending' AND f.requester_id = $4 THEN 'pending_sent'
+		               WHEN f.status = 'pending' AND f.addressee_id = $4 THEN 'pending_received'
+		               ELSE 'none'
+		           END
+		           FROM friendships f
+		           WHERE $4 IS NOT NULL
+		             AND LEAST(f.requester_id, f.addressee_id) = LEAST($4::uuid, u.id)
+		             AND GREATEST(f.requester_id, f.addressee_id) = GREATEST($4::uuid, u.id)
+		       ), 'none') AS friendship_status,
 		       u.created_at
 		FROM users u
 		WHERE ($1 = '%%' OR
@@ -147,6 +177,7 @@ func (h *UserHandler) SearchUsers(c *gin.Context) {
 		       u.job_title ILIKE $1 OR
 		       u.company_name ILIKE $1 OR
 		       u.site_location ILIKE $1)
+		  AND ($4::uuid IS NULL OR u.id <> $4::uuid)
 		ORDER BY u.created_at DESC
 		LIMIT $2 OFFSET $3
 	`, pattern, limit, offset, viewerArg)
@@ -162,7 +193,7 @@ func (h *UserHandler) SearchUsers(c *gin.Context) {
 		if err := rows.Scan(
 			&u.ID, &u.Username, &u.FullName, &u.Bio, &u.AvatarURL,
 			&u.JobTitle, &u.CompanyName, &u.SiteLocation, &u.Certifications,
-			&u.AccountTier, &u.IsVerified, &u.IsFollowing, &u.CreatedAt,
+			&u.AccountTier, &u.IsVerified, &u.IsFollowing, &u.FriendshipStatus, &u.CreatedAt,
 		); err != nil {
 			serverError(c, err)
 			return

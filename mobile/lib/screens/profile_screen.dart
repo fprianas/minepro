@@ -40,7 +40,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final user = _isOwnProfile
         ? await widget.api.fetchMe()
         : await widget.api.fetchUserByUsername(_targetUsername);
-    final posts = await widget.api.fetchFeed(author: _targetUsername);
+    final posts = await widget.api.fetchFeed(
+      feed: 'friends',
+      author: _targetUsername,
+    );
     return (user, posts);
   }
 
@@ -95,7 +98,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const SizedBox(height: 10),
                 TextField(
                   controller: jobCtrl,
-                  decoration: const InputDecoration(labelText: 'Jabatan / Posisi'),
+                  decoration:
+                      const InputDecoration(labelText: 'Jabatan / Posisi'),
                 ),
                 const SizedBox(height: 10),
                 TextField(
@@ -111,7 +115,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 TextField(
                   controller: certsCtrl,
                   decoration: const InputDecoration(
-                    labelText: 'Sertifikasi (pisahkan koma, misal: POP, K3, SIO)',
+                    labelText:
+                        'Sertifikasi (pisahkan koma, misal: POP, K3, SIO)',
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -163,6 +168,70 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  Widget _buildFriendshipButton(UserProfile user) {
+    if (_isOwnProfile) {
+      return OutlinedButton.icon(
+        onPressed: () => _openEditProfile(user),
+        icon: const Icon(Icons.edit_outlined),
+        label: const Text('Edit Profil Tambang'),
+      );
+    }
+
+    switch (user.friendshipStatus) {
+      case 'accepted':
+        return OutlinedButton.icon(
+          onPressed: () async {
+            await widget.api.removeFriend(user.id);
+            _reload();
+          },
+          icon: const Icon(Icons.check_circle_outline_rounded),
+          label: const Text('Berteman · Hapus Teman'),
+        );
+      case 'pending_sent':
+        return OutlinedButton.icon(
+          onPressed: () async {
+            await widget.api.removeFriend(user.id);
+            _reload();
+          },
+          icon: const Icon(Icons.hourglass_top_rounded),
+          label: const Text('Permintaan Terkirim (Batalkan)'),
+        );
+      case 'pending_received':
+        return Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () async {
+                  await widget.api.declineFriendRequest(user.id);
+                  _reload();
+                },
+                child: const Text('Tolak'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FilledButton(
+                onPressed: () async {
+                  await widget.api.acceptFriendRequest(user.id);
+                  _reload();
+                },
+                child: const Text('Setujui Pertemanan'),
+              ),
+            ),
+          ],
+        );
+      default:
+        return FilledButton.icon(
+          onPressed: () async {
+            await widget.api.sendFriendRequest(user.id);
+            _reload();
+          },
+          icon: const Icon(Icons.person_add_alt_1_rounded),
+          label: const Text('Add Teman'),
+        );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -187,6 +256,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           final (user, posts) = snapshot.data!;
+          final canSeeFeed =
+              _isOwnProfile || user.friendshipStatus == 'accepted';
 
           return RefreshIndicator(
             onRefresh: () async => _reload(),
@@ -317,39 +388,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceAround,
                           children: [
                             _StatCol(label: 'Postingan', count: user.postsCount),
-                            _StatCol(
-                              label: 'Pengikut',
-                              count: user.followersCount,
-                            ),
-                            _StatCol(
-                              label: 'Mengikuti',
-                              count: user.followingCount,
-                            ),
+                            _StatCol(label: 'Teman', count: user.friendsCount),
                           ],
                         ),
                         const SizedBox(height: 14),
                         SizedBox(
                           width: double.infinity,
-                          child: _isOwnProfile
-                              ? OutlinedButton.icon(
-                                  onPressed: () => _openEditProfile(user),
-                                  icon: const Icon(Icons.edit_outlined),
-                                  label: const Text('Edit Profil Tambang'),
-                                )
-                              : FilledButton(
-                                  onPressed: () async {
-                                    await widget.api.setFollow(
-                                      user.id,
-                                      follow: !user.isFollowing,
-                                    );
-                                    _reload();
-                                  },
-                                  child: Text(
-                                    user.isFollowing
-                                        ? 'Berhenti Mengikuti'
-                                        : 'Ikuti Pekerja',
-                                  ),
-                                ),
+                          child: _buildFriendshipButton(user),
                         ),
                       ],
                     ),
@@ -357,14 +402,37 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Postingan (${posts.length})',
+                  'Postingan (${canSeeFeed ? posts.length : 0})',
                   style: const TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 15,
                   ),
                 ),
                 const SizedBox(height: 10),
-                if (posts.isEmpty)
+                if (!canSeeFeed)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        children: [
+                          const Icon(
+                            Icons.lock_outline_rounded,
+                            size: 36,
+                            color: MineProColors.brandGold,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Tambahkan @${user.username} sebagai teman dan tunggu persetujuannya untuk saling melihat feed.',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: MineProColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else if (posts.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 24),
                     child: Center(

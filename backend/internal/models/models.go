@@ -8,23 +8,33 @@ import (
 
 // User represents a MinePro worker profile returned by the API.
 type User struct {
-	ID             uuid.UUID `json:"id"`
-	Username       string    `json:"username"`
-	Email          string    `json:"email,omitempty"`
-	FullName       string    `json:"full_name"`
-	Bio            string    `json:"bio"`
-	AvatarURL      string    `json:"avatar_url"`
-	JobTitle       string    `json:"job_title"`
-	CompanyName    string    `json:"company_name"`
-	SiteLocation   string    `json:"site_location"`
-	Certifications []string  `json:"certifications"`
-	AccountTier    string    `json:"account_tier"`
-	IsVerified     bool      `json:"is_verified"`
-	FollowersCount int       `json:"followers_count,omitempty"`
-	FollowingCount int       `json:"following_count,omitempty"`
-	PostsCount     int       `json:"posts_count,omitempty"`
-	IsFollowing    bool      `json:"is_following,omitempty"`
-	CreatedAt      time.Time `json:"created_at"`
+	ID               uuid.UUID `json:"id"`
+	Username         string    `json:"username"`
+	Email            string    `json:"email,omitempty"`
+	FullName         string    `json:"full_name"`
+	Bio              string    `json:"bio"`
+	AvatarURL        string    `json:"avatar_url"`
+	JobTitle         string    `json:"job_title"`
+	CompanyName      string    `json:"company_name"`
+	SiteLocation     string    `json:"site_location"`
+	Certifications   []string  `json:"certifications"`
+	AccountTier      string    `json:"account_tier"`
+	IsVerified       bool      `json:"is_verified"`
+	FollowersCount   int       `json:"followers_count,omitempty"`
+	FollowingCount   int       `json:"following_count,omitempty"`
+	FriendsCount     int       `json:"friends_count,omitempty"`
+	PostsCount       int       `json:"posts_count,omitempty"`
+	IsFollowing      bool      `json:"is_following,omitempty"`
+	FriendshipStatus string    `json:"friendship_status,omitempty"` // none, pending_sent, pending_received, accepted
+	CreatedAt        time.Time `json:"created_at"`
+}
+
+// FriendRequestItem represents an incoming or outgoing pending friend request.
+type FriendRequestItem struct {
+	ID        uuid.UUID `json:"id"`
+	Direction string    `json:"direction"` // incoming, outgoing
+	User      User      `json:"user"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // PostAuthor contains compact author metadata embedded in feed items and comments.
@@ -44,6 +54,7 @@ type Post struct {
 	ID            uuid.UUID  `json:"id"`
 	Author        PostAuthor `json:"author"`
 	Category      string     `json:"category"`
+	Visibility    string     `json:"visibility"`
 	Content       string     `json:"content"`
 	MediaURLs     []string   `json:"media_urls"`
 	LocationTag   string     `json:"location_tag"`

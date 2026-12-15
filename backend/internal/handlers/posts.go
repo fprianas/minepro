@@ -21,6 +21,11 @@ var validPostCategories = map[string]bool{
 	"career":          true,
 }
 
+var validVisibilities = map[string]bool{
+	"friends": true,
+	"public":  true,
+}
+
 // PostHandler handles feed, posts, likes, bookmarks, and comments.
 type PostHandler struct {
 	db *pgxpool.Pool
@@ -33,6 +38,7 @@ func NewPostHandler(db *pgxpool.Pool) *PostHandler {
 
 type createPostRequest struct {
 	Category    string   `json:"category"`
+	Visibility  string   `json:"visibility"`
 	Content     string   `json:"content"`
 	MediaURLs   []string `json:"media_urls"`
 	LocationTag string   `json:"location_tag"`
@@ -42,18 +48,28 @@ type createCommentRequest struct {
 	Content string `json:"content"`
 }
 
-// ListFeed returns paginated posts filtered by feed mode, category, author, or search query.
+const areFriendsSQL = `
+	EXISTS (
+		SELECT 1 FROM friendships fr
+		WHERE fr.status = 'accepted'
+		  AND LEAST(fr.requester_id, fr.addressee_id) = LEAST($1::uuid, p.author_id)
+		  AND GREATEST(fr.requester_id, fr.addressee_id) = GREATEST($1::uuid, p.author_id)
+	)
+`
+
+// ListFeed returns paginated posts visible to the viewer.
+// feed=friends (default when authenticated) shows own + accepted friends' posts.
+// feed=all shows public posts plus own/friends' posts.
 func (h *PostHandler) ListFeed(c *gin.Context) {
-	feed := strings.ToLower(strings.TrimSpace(c.DefaultQuery("feed", "all")))
+	feed := strings.ToLower(strings.TrimSpace(c.DefaultQuery("feed", "friends")))
 	category := strings.ToLower(strings.TrimSpace(c.Query("category")))
 	author := strings.ToLower(strings.TrimSpace(c.Query("author")))
 	q := strings.TrimSpace(c.Query("q"))
 	limit, offset := parsePagination(c, 20, 50)
 
 	viewerID, hasViewer := middleware.CurrentUserID(c)
-	if feed == "following" && !hasViewer {
-		respondError(c, http.StatusUnauthorized, "login required for following feed")
-		return
+	if (feed == "friends" || feed == "following") && !hasViewer {
+		feed = "all"
 	}
 	if category != "" && !validPostCategories[category] {
 		respondError(c, http.StatusBadRequest, "invalid category")
@@ -67,16 +83,20 @@ func (h *PostHandler) ListFeed(c *gin.Context) {
 
 	pattern := "%" + q + "%"
 	rows, err := h.db.Query(c.Request.Context(), `
-		SELECT p.id, p.category, p.content, p.media_urls, p.location_tag,
+		SELECT p.id, p.category, p.visibility, p.content, p.media_urls, p.location_tag,
 		       p.likes_count, p.comments_count, p.created_at, p.updated_at,
 		       u.id, u.username, u.full_name, u.avatar_url, u.job_title, u.company_name, u.site_location, u.is_verified,
 		       COALESCE((SELECT TRUE FROM post_likes WHERE post_id = p.id AND user_id = $1), FALSE) AS is_liked,
 		       COALESCE((SELECT TRUE FROM post_bookmarks WHERE post_id = p.id AND user_id = $1), FALSE) AS is_bookmarked
 		FROM posts p
 		JOIN users u ON u.id = p.author_id
-		WHERE ($2 <> 'following' OR p.author_id = $1 OR EXISTS (
-		          SELECT 1 FROM follows f WHERE f.follower_id = $1 AND f.following_id = p.author_id
-		      ))
+		WHERE (
+		        (p.visibility = 'public' AND $2 = 'all')
+		     OR ($1::uuid IS NOT NULL AND (
+		            p.author_id = $1::uuid
+		         OR `+areFriendsSQL+`
+		        ))
+		      )
 		  AND ($3 = '' OR p.category = $3)
 		  AND ($4 = '' OR u.username = $4)
 		  AND ($5 = '%%' OR p.content ILIKE $5 OR p.location_tag ILIKE $5 OR u.full_name ILIKE $5)
@@ -98,7 +118,7 @@ func (h *PostHandler) ListFeed(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"posts": posts, "limit": limit, "offset": offset})
 }
 
-// CreatePost creates a new social media post.
+// CreatePost creates a new social media post (defaults to friend-only visibility).
 func (h *PostHandler) CreatePost(c *gin.Context) {
 	uid, ok := middleware.CurrentUserID(c)
 	if !ok {
@@ -121,6 +141,15 @@ func (h *PostHandler) CreatePost(c *gin.Context) {
 		return
 	}
 
+	visibility := strings.ToLower(strings.TrimSpace(req.Visibility))
+	if visibility == "" {
+		visibility = "friends"
+	}
+	if !validVisibilities[visibility] {
+		respondError(c, http.StatusBadRequest, "visibility must be 'friends' or 'public'")
+		return
+	}
+
 	req.Content = strings.TrimSpace(req.Content)
 	req.LocationTag = strings.TrimSpace(req.LocationTag)
 	req.MediaURLs = nonNilSlice(req.MediaURLs)
@@ -131,10 +160,10 @@ func (h *PostHandler) CreatePost(c *gin.Context) {
 
 	var postID uuid.UUID
 	err := h.db.QueryRow(c.Request.Context(), `
-		INSERT INTO posts (author_id, category, content, media_urls, location_tag)
-		VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO posts (author_id, category, visibility, content, media_urls, location_tag)
+		VALUES ($1, $2, $3, $4, $5, $6)
 		RETURNING id
-	`, uid, category, req.Content, req.MediaURLs, req.LocationTag).Scan(&postID)
+	`, uid, category, visibility, req.Content, req.MediaURLs, req.LocationTag).Scan(&postID)
 	if err != nil {
 		serverError(c, err)
 		return
@@ -149,7 +178,7 @@ func (h *PostHandler) CreatePost(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{"post": post})
 }
 
-// GetPost fetches a single post by ID.
+// GetPost fetches a single post by ID if the viewer is permitted to see it.
 func (h *PostHandler) GetPost(c *gin.Context) {
 	postID, err := uuid.Parse(c.Param("id"))
 	if err != nil {
@@ -162,12 +191,22 @@ func (h *PostHandler) GetPost(c *gin.Context) {
 		viewerPtr = &uid
 	}
 
+	allowed, exists, err := h.canViewPost(c.Request.Context(), postID, viewerPtr)
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+	if !exists {
+		respondError(c, http.StatusNotFound, "post not found")
+		return
+	}
+	if !allowed {
+		respondError(c, http.StatusForbidden, "only approved friends can view this post")
+		return
+	}
+
 	post, err := h.fetchPostByID(c.Request.Context(), postID, viewerPtr)
 	if err != nil {
-		if isNotFound(err) {
-			respondError(c, http.StatusNotFound, "post not found")
-			return
-		}
 		serverError(c, err)
 		return
 	}
@@ -221,6 +260,20 @@ func (h *PostHandler) LikePost(c *gin.Context) {
 	postID, err := uuid.Parse(c.Param("id"))
 	if err != nil {
 		respondError(c, http.StatusBadRequest, "invalid post id")
+		return
+	}
+
+	allowed, exists, err := h.canViewPost(c.Request.Context(), postID, &uid)
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+	if !exists {
+		respondError(c, http.StatusNotFound, "post not found")
+		return
+	}
+	if !allowed {
+		respondError(c, http.StatusForbidden, "only approved friends can interact with this post")
 		return
 	}
 
@@ -299,16 +352,26 @@ func (h *PostHandler) BookmarkPost(c *gin.Context) {
 		return
 	}
 
+	allowed, exists, err := h.canViewPost(c.Request.Context(), postID, &uid)
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+	if !exists {
+		respondError(c, http.StatusNotFound, "post not found")
+		return
+	}
+	if !allowed {
+		respondError(c, http.StatusForbidden, "only approved friends can bookmark this post")
+		return
+	}
+
 	_, err = h.db.Exec(c.Request.Context(), `
 		INSERT INTO post_bookmarks (post_id, user_id)
 		VALUES ($1, $2)
 		ON CONFLICT DO NOTHING
 	`, postID, uid)
 	if err != nil {
-		if isForeignKeyViolation(err) {
-			respondError(c, http.StatusNotFound, "post not found")
-			return
-		}
 		serverError(c, err)
 		return
 	}
@@ -349,7 +412,7 @@ func (h *PostHandler) ListBookmarks(c *gin.Context) {
 	limit, offset := parsePagination(c, 20, 50)
 
 	rows, err := h.db.Query(c.Request.Context(), `
-		SELECT p.id, p.category, p.content, p.media_urls, p.location_tag,
+		SELECT p.id, p.category, p.visibility, p.content, p.media_urls, p.location_tag,
 		       p.likes_count, p.comments_count, p.created_at, p.updated_at,
 		       u.id, u.username, u.full_name, u.avatar_url, u.job_title, u.company_name, u.site_location, u.is_verified,
 		       COALESCE((SELECT TRUE FROM post_likes WHERE post_id = p.id AND user_id = $1), FALSE) AS is_liked,
@@ -358,6 +421,7 @@ func (h *PostHandler) ListBookmarks(c *gin.Context) {
 		JOIN posts p ON p.id = b.post_id
 		JOIN users u ON u.id = p.author_id
 		WHERE b.user_id = $1
+		  AND (p.visibility = 'public' OR p.author_id = $1 OR `+areFriendsSQL+`)
 		ORDER BY b.created_at DESC
 		LIMIT $2 OFFSET $3
 	`, uid, limit, offset)
@@ -376,7 +440,7 @@ func (h *PostHandler) ListBookmarks(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"posts": posts, "limit": limit, "offset": offset})
 }
 
-// ListComments returns paginated comments for a post.
+// ListComments returns paginated comments for a post visible to the viewer.
 func (h *PostHandler) ListComments(c *gin.Context) {
 	postID, err := uuid.Parse(c.Param("id"))
 	if err != nil {
@@ -384,6 +448,25 @@ func (h *PostHandler) ListComments(c *gin.Context) {
 		return
 	}
 	limit, offset := parsePagination(c, 30, 100)
+
+	var viewerPtr *uuid.UUID
+	if uid, ok := middleware.CurrentUserID(c); ok {
+		viewerPtr = &uid
+	}
+
+	allowed, exists, err := h.canViewPost(c.Request.Context(), postID, viewerPtr)
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+	if !exists {
+		respondError(c, http.StatusNotFound, "post not found")
+		return
+	}
+	if !allowed {
+		respondError(c, http.StatusForbidden, "only approved friends can view comments on this post")
+		return
+	}
 
 	rows, err := h.db.Query(c.Request.Context(), `
 		SELECT cm.id, cm.post_id, cm.content, cm.created_at,
@@ -434,6 +517,20 @@ func (h *PostHandler) CreateComment(c *gin.Context) {
 		return
 	}
 
+	allowed, exists, err := h.canViewPost(c.Request.Context(), postID, &uid)
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+	if !exists {
+		respondError(c, http.StatusNotFound, "post not found")
+		return
+	}
+	if !allowed {
+		respondError(c, http.StatusForbidden, "only approved friends can comment on this post")
+		return
+	}
+
 	var req createCommentRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondError(c, http.StatusBadRequest, "invalid request body")
@@ -459,10 +556,6 @@ func (h *PostHandler) CreateComment(c *gin.Context) {
 		RETURNING id
 	`, postID, uid, req.Content).Scan(&commentID)
 	if err != nil {
-		if isForeignKeyViolation(err) {
-			respondError(c, http.StatusNotFound, "post not found")
-			return
-		}
 		serverError(c, err)
 		return
 	}
@@ -499,6 +592,34 @@ func (h *PostHandler) CreateComment(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{"comment": cm})
 }
 
+func (h *PostHandler) canViewPost(ctx context.Context, postID uuid.UUID, viewerID *uuid.UUID) (allowed bool, exists bool, err error) {
+	var viewerArg any
+	if viewerID != nil {
+		viewerArg = *viewerID
+	}
+
+	err = h.db.QueryRow(ctx, `
+		SELECT (
+			p.visibility = 'public'
+			OR ($2::uuid IS NOT NULL AND (p.author_id = $2::uuid OR EXISTS (
+				SELECT 1 FROM friendships fr
+				WHERE fr.status = 'accepted'
+				  AND LEAST(fr.requester_id, fr.addressee_id) = LEAST($2::uuid, p.author_id)
+				  AND GREATEST(fr.requester_id, fr.addressee_id) = GREATEST($2::uuid, p.author_id)
+			)))
+		)
+		FROM posts p
+		WHERE p.id = $1
+	`, postID, viewerArg).Scan(&allowed)
+	if err != nil {
+		if isNotFound(err) {
+			return false, false, nil
+		}
+		return false, false, err
+	}
+	return allowed, true, nil
+}
+
 func (h *PostHandler) fetchPostByID(ctx context.Context, postID uuid.UUID, viewerID *uuid.UUID) (models.Post, error) {
 	var viewerArg any
 	if viewerID != nil {
@@ -507,7 +628,7 @@ func (h *PostHandler) fetchPostByID(ctx context.Context, postID uuid.UUID, viewe
 
 	var p models.Post
 	err := h.db.QueryRow(ctx, `
-		SELECT p.id, p.category, p.content, p.media_urls, p.location_tag,
+		SELECT p.id, p.category, p.visibility, p.content, p.media_urls, p.location_tag,
 		       p.likes_count, p.comments_count, p.created_at, p.updated_at,
 		       u.id, u.username, u.full_name, u.avatar_url, u.job_title, u.company_name, u.site_location, u.is_verified,
 		       COALESCE((SELECT TRUE FROM post_likes WHERE post_id = p.id AND user_id = $2), FALSE) AS is_liked,
@@ -516,7 +637,7 @@ func (h *PostHandler) fetchPostByID(ctx context.Context, postID uuid.UUID, viewe
 		JOIN users u ON u.id = p.author_id
 		WHERE p.id = $1
 	`, postID, viewerArg).Scan(
-		&p.ID, &p.Category, &p.Content, &p.MediaURLs, &p.LocationTag,
+		&p.ID, &p.Category, &p.Visibility, &p.Content, &p.MediaURLs, &p.LocationTag,
 		&p.LikesCount, &p.CommentsCount, &p.CreatedAt, &p.UpdatedAt,
 		&p.Author.ID, &p.Author.Username, &p.Author.FullName, &p.Author.AvatarURL,
 		&p.Author.JobTitle, &p.Author.CompanyName, &p.Author.SiteLocation, &p.Author.IsVerified,
@@ -531,7 +652,7 @@ func scanPosts(rows pgx.Rows) ([]models.Post, error) {
 	for rows.Next() {
 		var p models.Post
 		if err := rows.Scan(
-			&p.ID, &p.Category, &p.Content, &p.MediaURLs, &p.LocationTag,
+			&p.ID, &p.Category, &p.Visibility, &p.Content, &p.MediaURLs, &p.LocationTag,
 			&p.LikesCount, &p.CommentsCount, &p.CreatedAt, &p.UpdatedAt,
 			&p.Author.ID, &p.Author.Username, &p.Author.FullName, &p.Author.AvatarURL,
 			&p.Author.JobTitle, &p.Author.CompanyName, &p.Author.SiteLocation, &p.Author.IsVerified,

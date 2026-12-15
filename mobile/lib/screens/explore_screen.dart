@@ -3,7 +3,6 @@ import 'package:minepro_app/models/models.dart';
 import 'package:minepro_app/screens/profile_screen.dart';
 import 'package:minepro_app/services/api_client.dart';
 import 'package:minepro_app/theme/minepro_theme.dart';
-import 'package:minepro_app/widgets/post_card.dart';
 
 class ExploreScreen extends StatefulWidget {
   final ApiClient api;
@@ -19,17 +18,20 @@ class ExploreScreen extends StatefulWidget {
   State<ExploreScreen> createState() => _ExploreScreenState();
 }
 
+enum _FriendsTab { suggestAndSearch, requests, myFriends }
+
 class _ExploreScreenState extends State<ExploreScreen> {
   final _searchController = TextEditingController();
-  bool _searchPeople = true;
+  _FriendsTab _activeTab = _FriendsTab.suggestAndSearch;
+
   late Future<List<UserProfile>> _usersFuture;
-  late Future<List<PostItem>> _postsFuture;
+  late Future<FriendRequestsBundle> _requestsFuture;
+  late Future<List<UserProfile>> _friendsFuture;
 
   @override
   void initState() {
     super.initState();
-    _usersFuture = widget.api.searchUsers();
-    _postsFuture = widget.api.fetchFeed();
+    _reloadAll();
   }
 
   @override
@@ -38,21 +40,44 @@ class _ExploreScreenState extends State<ExploreScreen> {
     super.dispose();
   }
 
-  void _runSearch() {
+  void _reloadAll() {
     final q = _searchController.text.trim();
     setState(() {
-      if (_searchPeople) {
-        _usersFuture = widget.api.searchUsers(query: q);
-      } else {
-        _postsFuture = widget.api.fetchFeed(query: q);
-      }
+      _usersFuture = q.isEmpty
+          ? widget.api.fetchFriendSuggestions(limit: 30)
+          : widget.api.searchUsers(query: q);
+      _requestsFuture = widget.api.fetchFriendRequests();
+      _friendsFuture = widget.api.fetchFriends();
     });
+  }
+
+  void _openProfile(String username) {
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => ProfileScreen(
+              api: widget.api,
+              currentUser: widget.currentUser,
+              username: username,
+            ),
+          ),
+        )
+        .then((_) => _reloadAll());
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Jelajah & Cari')),
+      appBar: AppBar(
+        title: const Text('Teman & Komunitas'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh',
+            onPressed: _reloadAll,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
       body: Column(
         children: [
           Container(
@@ -60,55 +85,71 @@ class _ExploreScreenState extends State<ExploreScreen> {
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
             child: Column(
               children: [
-                TextField(
-                  controller: _searchController,
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: (_) => _runSearch(),
-                  decoration: InputDecoration(
-                    hintText: _searchPeople
-                        ? 'Cari nama, jabatan, perusahaan, atau site...'
-                        : 'Cari postingan, topik K3, alat berat...',
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    suffixIcon: IconButton(
-                      onPressed: _runSearch,
-                      icon: const Icon(Icons.arrow_forward_rounded),
+                if (_activeTab == _FriendsTab.suggestAndSearch) ...[
+                  TextField(
+                    controller: _searchController,
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (_) => _reloadAll(),
+                    decoration: InputDecoration(
+                      hintText: 'Cari pekerja tambang (nama, jabatan, site)...',
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      suffixIcon: IconButton(
+                        onPressed: _reloadAll,
+                        icon: const Icon(Icons.arrow_forward_rounded),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    ChoiceChip(
-                      label: const Text('Pekerja Tambang'),
-                      selected: _searchPeople,
-                      onSelected: (_) {
-                        _searchPeople = true;
-                        _runSearch();
-                      },
-                    ),
-                    const SizedBox(width: 8),
-                    ChoiceChip(
-                      label: const Text('Postingan'),
-                      selected: !_searchPeople,
-                      onSelected: (_) {
-                        _searchPeople = false;
-                        _runSearch();
-                      },
-                    ),
-                  ],
+                  const SizedBox(height: 10),
+                ],
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      ChoiceChip(
+                        label: const Text('Suggest Friend'),
+                        selected: _activeTab == _FriendsTab.suggestAndSearch,
+                        onSelected: (_) {
+                          _activeTab = _FriendsTab.suggestAndSearch;
+                          _reloadAll();
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                      ChoiceChip(
+                        label: const Text('Permintaan'),
+                        selected: _activeTab == _FriendsTab.requests,
+                        onSelected: (_) {
+                          _activeTab = _FriendsTab.requests;
+                          _reloadAll();
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                      ChoiceChip(
+                        label: const Text('Teman Saya'),
+                        selected: _activeTab == _FriendsTab.myFriends,
+                        onSelected: (_) {
+                          _activeTab = _FriendsTab.myFriends;
+                          _reloadAll();
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
           Expanded(
-            child: _searchPeople ? _buildUsersList() : _buildPostsList(),
+            child: switch (_activeTab) {
+              _FriendsTab.suggestAndSearch => _buildSuggestionsOrSearch(),
+              _FriendsTab.requests => _buildRequestsTab(),
+              _FriendsTab.myFriends => _buildMyFriendsTab(),
+            },
           ),
         ],
       ),
     );
   }
 
-  Widget _buildUsersList() {
+  Widget _buildSuggestionsOrSearch() {
     return FutureBuilder<List<UserProfile>>(
       future: _usersFuture,
       builder: (context, snapshot) {
@@ -121,78 +162,32 @@ class _ExploreScreenState extends State<ExploreScreen> {
         final users = snapshot.data!;
         if (users.isEmpty) {
           return const Center(
-            child: Text(
-              'Tidak ada pekerja yang cocok.',
-              style: TextStyle(color: MineProColors.textSecondary),
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'Belum ada rekomendasi atau pengguna lain yang cocok.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: MineProColors.textSecondary),
+              ),
             ),
           );
         }
-        return ListView.separated(
-          padding: const EdgeInsets.all(12),
-          itemCount: users.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 10),
-          itemBuilder: (_, i) {
-            final u = users[i];
-            final isMe = u.id == widget.currentUser.id;
-            return Card(
-              child: ListTile(
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => ProfileScreen(
-                      api: widget.api,
-                      currentUser: widget.currentUser,
-                      username: u.username,
-                    ),
-                  ),
-                ),
-                leading: CircleAvatar(
-                  backgroundColor:
-                      MineProColors.brandGold.withValues(alpha: 0.2),
-                  child: Text(
-                    u.fullName.isNotEmpty ? u.fullName[0].toUpperCase() : 'M',
-                    style: const TextStyle(
-                      color: MineProColors.brandGold,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                title: Text(
-                  u.fullName,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                subtitle: Text(
-                  [
-                    '@${u.username}',
-                    if (u.jobTitle.isNotEmpty) u.jobTitle,
-                    if (u.companyName.isNotEmpty) u.companyName,
-                    if (u.siteLocation.isNotEmpty) u.siteLocation,
-                  ].join(' · '),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: isMe
-                    ? null
-                    : OutlinedButton(
-                        onPressed: () async {
-                          await widget.api.setFollow(
-                            u.id,
-                            follow: !u.isFollowing,
-                          );
-                          _runSearch();
-                        },
-                        child: Text(u.isFollowing ? 'Mengikuti' : 'Ikuti'),
-                      ),
-              ),
-            );
-          },
+        return RefreshIndicator(
+          onRefresh: () async => _reloadAll(),
+          child: ListView.separated(
+            padding: const EdgeInsets.all(12),
+            itemCount: users.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 10),
+            itemBuilder: (_, i) => _buildUserCard(users[i]),
+          ),
         );
       },
     );
   }
 
-  Widget _buildPostsList() {
-    return FutureBuilder<List<PostItem>>(
-      future: _postsFuture,
+  Widget _buildRequestsTab() {
+    return FutureBuilder<FriendRequestsBundle>(
+      future: _requestsFuture,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return Center(child: Text('Error: ${snapshot.error}'));
@@ -200,54 +195,196 @@ class _ExploreScreenState extends State<ExploreScreen> {
         if (!snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
-        final posts = snapshot.data!;
-        if (posts.isEmpty) {
+        final bundle = snapshot.data!;
+        if (bundle.incoming.isEmpty && bundle.outgoing.isEmpty) {
           return const Center(
             child: Text(
-              'Tidak ada postingan yang cocok.',
+              'Belum ada permintaan pertemanan tertunda.',
               style: TextStyle(color: MineProColors.textSecondary),
             ),
           );
         }
-        return ListView.separated(
-          padding: const EdgeInsets.all(12),
-          itemCount: posts.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 10),
-          itemBuilder: (_, i) {
-            final post = posts[i];
-            return PostCard(
-              post: post,
-              currentUserId: widget.currentUser.id,
-              onTapAuthor: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => ProfileScreen(
-                    api: widget.api,
-                    currentUser: widget.currentUser,
-                    username: post.author.username,
+        return RefreshIndicator(
+          onRefresh: () async => _reloadAll(),
+          child: ListView(
+            padding: const EdgeInsets.all(12),
+            children: [
+              if (bundle.incoming.isNotEmpty) ...[
+                const Text(
+                  'Permintaan Masuk',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                ),
+                const SizedBox(height: 8),
+                ...bundle.incoming.map(
+                  (r) => Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: _buildUserCard(r.user),
                   ),
                 ),
-              ),
-              onToggleLike: () async {
-                await widget.api.setLike(post.id, like: !post.isLiked);
-                _runSearch();
-              },
-              onToggleBookmark: () async {
-                await widget.api.setBookmark(
-                  post.id,
-                  bookmark: !post.isBookmarked,
-                );
-                _runSearch();
-              },
-              onOpenComments: () => showCommentsSheet(
-                context: context,
-                api: widget.api,
-                post: post,
-                onCommentAdded: _runSearch,
-              ),
-            );
-          },
+                const SizedBox(height: 12),
+              ],
+              if (bundle.outgoing.isNotEmpty) ...[
+                const Text(
+                  'Menunggu Persetujuan',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                ),
+                const SizedBox(height: 8),
+                ...bundle.outgoing.map(
+                  (r) => Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: _buildUserCard(r.user),
+                  ),
+                ),
+              ],
+            ],
+          ),
         );
       },
     );
+  }
+
+  Widget _buildMyFriendsTab() {
+    return FutureBuilder<List<UserProfile>>(
+      future: _friendsFuture,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Center(child: Text('Error: ${snapshot.error}'));
+        }
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final friends = snapshot.data!;
+        if (friends.isEmpty) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'Anda belum memiliki teman.\nTambahkan teman dari tab Suggest Friend!',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: MineProColors.textSecondary),
+              ),
+            ),
+          );
+        }
+        return RefreshIndicator(
+          onRefresh: () async => _reloadAll(),
+          child: ListView.separated(
+            padding: const EdgeInsets.all(12),
+            itemCount: friends.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 10),
+            itemBuilder: (_, i) => _buildUserCard(friends[i]),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildUserCard(UserProfile u) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
+          children: [
+            GestureDetector(
+              onTap: () => _openProfile(u.username),
+              child: CircleAvatar(
+                backgroundColor: MineProColors.brandGold.withValues(alpha: 0.2),
+                child: Text(
+                  u.fullName.isNotEmpty ? u.fullName[0].toUpperCase() : 'M',
+                  style: const TextStyle(
+                    color: MineProColors.brandGold,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: GestureDetector(
+                onTap: () => _openProfile(u.username),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      u.fullName,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    Text(
+                      [
+                        '@${u.username}',
+                        if (u.jobTitle.isNotEmpty) u.jobTitle,
+                        if (u.companyName.isNotEmpty) u.companyName,
+                        if (u.siteLocation.isNotEmpty) u.siteLocation,
+                      ].join(' · '),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: MineProColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            _buildFriendAction(u),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFriendAction(UserProfile u) {
+    if (u.id == widget.currentUser.id) {
+      return const SizedBox.shrink();
+    }
+    switch (u.friendshipStatus) {
+      case 'accepted':
+        return OutlinedButton(
+          onPressed: () async {
+            await widget.api.removeFriend(u.id);
+            _reloadAll();
+          },
+          child: const Text('Teman'),
+        );
+      case 'pending_sent':
+        return OutlinedButton(
+          onPressed: () async {
+            await widget.api.removeFriend(u.id);
+            _reloadAll();
+          },
+          child: const Text('Menunggu'),
+        );
+      case 'pending_received':
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              tooltip: 'Tolak',
+              onPressed: () async {
+                await widget.api.declineFriendRequest(u.id);
+                _reloadAll();
+              },
+              icon: const Icon(Icons.close_rounded, color: Colors.redAccent),
+            ),
+            FilledButton(
+              onPressed: () async {
+                await widget.api.acceptFriendRequest(u.id);
+                _reloadAll();
+              },
+              child: const Text('Setujui'),
+            ),
+          ],
+        );
+      default:
+        return FilledButton(
+          onPressed: () async {
+            await widget.api.sendFriendRequest(u.id);
+            _reloadAll();
+          },
+          child: const Text('+ Add'),
+        );
+    }
   }
 }

@@ -13,8 +13,10 @@ class UserProfile {
   final bool isVerified;
   final int followersCount;
   final int followingCount;
+  final int friendsCount;
   final int postsCount;
   final bool isFollowing;
+  final String friendshipStatus; // none, pending_sent, pending_received, accepted
 
   const UserProfile({
     required this.id,
@@ -31,8 +33,10 @@ class UserProfile {
     required this.isVerified,
     this.followersCount = 0,
     this.followingCount = 0,
+    this.friendsCount = 0,
     this.postsCount = 0,
     this.isFollowing = false,
+    this.friendshipStatus = 'none',
   });
 
   UserProfile copyWith({
@@ -45,8 +49,10 @@ class UserProfile {
     List<String>? certifications,
     int? followersCount,
     int? followingCount,
+    int? friendsCount,
     int? postsCount,
     bool? isFollowing,
+    String? friendshipStatus,
   }) {
     return UserProfile(
       id: id,
@@ -63,8 +69,10 @@ class UserProfile {
       isVerified: isVerified,
       followersCount: followersCount ?? this.followersCount,
       followingCount: followingCount ?? this.followingCount,
+      friendsCount: friendsCount ?? this.friendsCount,
       postsCount: postsCount ?? this.postsCount,
       isFollowing: isFollowing ?? this.isFollowing,
+      friendshipStatus: friendshipStatus ?? this.friendshipStatus,
     );
   }
 
@@ -86,8 +94,36 @@ class UserProfile {
       isVerified: json['is_verified'] == true,
       followersCount: (json['followers_count'] as num?)?.toInt() ?? 0,
       followingCount: (json['following_count'] as num?)?.toInt() ?? 0,
+      friendsCount: (json['friends_count'] as num?)?.toInt() ?? 0,
       postsCount: (json['posts_count'] as num?)?.toInt() ?? 0,
       isFollowing: json['is_following'] == true,
+      friendshipStatus: (json['friendship_status'] ?? 'none').toString(),
+    );
+  }
+}
+
+class FriendRequestItem {
+  final String id;
+  final String direction;
+  final UserProfile user;
+  final DateTime createdAt;
+
+  const FriendRequestItem({
+    required this.id,
+    required this.direction,
+    required this.user,
+    required this.createdAt,
+  });
+
+  factory FriendRequestItem.fromJson(Map<String, dynamic> json) {
+    return FriendRequestItem(
+      id: (json['id'] ?? '').toString(),
+      direction: (json['direction'] ?? 'incoming').toString(),
+      user: UserProfile.fromJson(
+        (json['user'] as Map<String, dynamic>?) ?? const {},
+      ),
+      createdAt: DateTime.tryParse((json['created_at'] ?? '').toString()) ??
+          DateTime.now(),
     );
   }
 }
@@ -131,6 +167,7 @@ class PostItem {
   final String id;
   final PostAuthor author;
   final String category;
+  final String visibility;
   final String content;
   final List<String> mediaUrls;
   final String locationTag;
@@ -144,6 +181,7 @@ class PostItem {
     required this.id,
     required this.author,
     required this.category,
+    required this.visibility,
     required this.content,
     required this.mediaUrls,
     required this.locationTag,
@@ -154,27 +192,6 @@ class PostItem {
     required this.createdAt,
   });
 
-  PostItem copyWith({
-    int? likesCount,
-    int? commentsCount,
-    bool? isLiked,
-    bool? isBookmarked,
-  }) {
-    return PostItem(
-      id: id,
-      author: author,
-      category: category,
-      content: content,
-      mediaUrls: mediaUrls,
-      locationTag: locationTag,
-      likesCount: likesCount ?? this.likesCount,
-      commentsCount: commentsCount ?? this.commentsCount,
-      isLiked: isLiked ?? this.isLiked,
-      isBookmarked: isBookmarked ?? this.isBookmarked,
-      createdAt: createdAt,
-    );
-  }
-
   factory PostItem.fromJson(Map<String, dynamic> json) {
     return PostItem(
       id: (json['id'] ?? '').toString(),
@@ -182,6 +199,7 @@ class PostItem {
         (json['author'] as Map<String, dynamic>?) ?? const {},
       ),
       category: (json['category'] ?? 'general').toString(),
+      visibility: (json['visibility'] ?? 'friends').toString(),
       content: (json['content'] ?? '').toString(),
       mediaUrls: (json['media_urls'] as List<dynamic>? ?? const [])
           .map((e) => e.toString())

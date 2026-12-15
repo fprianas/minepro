@@ -39,8 +39,14 @@ Aplikasi sosial media & jejaring profesional pekerja tambang (**Flutter** + **Go
 - `GET /api/v1/users/:username` — Profil publik pekerja.
 - `PATCH /api/v1/users/me` — Update profil tambang & sertifikasi.
 - `POST|DELETE /api/v1/users/:id/follow` — Follow / unfollow pekerja.
-- `POST /api/v1/media/upload` — Upload foto (`jpg/jpeg/png/webp`) ke MinIO.
-- `GET /api/v1/posts` — Feed (`feed=all|following`, `category`, `author`, `q`, `limit`, `offset`).
+- `GET /api/v1/friends/suggestions` — Suggest Friend (rekomendasi teman tambang).
+- `GET /api/v1/friends` — Daftar teman yang sudah disetujui.
+- `GET /api/v1/friends/requests` — Daftar permintaan pertemanan masuk & terkirim.
+- `POST /api/v1/friends/request/:userId` — Kirim permintaan pertemanan.
+- `POST /api/v1/friends/requests/:userId/accept|decline` — Setujui / tolak permintaan pertemanan.
+- `DELETE /api/v1/friends/:userId` — Hapus teman / batalkan permintaan.
+- `POST /api/v1/media/upload` — Upload foto (`jpg/jpeg/png/webp`) ke RustFS S3.
+- `GET /api/v1/posts` — Feed (`feed=friends` default menampilkan post pribadi & teman yang disetujui; `feed=all` untuk post publik).
 - `POST /api/v1/posts` — Buat postingan baru.
 - `GET|DELETE /api/v1/posts/:id` — Detail / hapus postingan.
 - `POST|DELETE /api/v1/posts/:id/like` — Like / unlike postingan.
