@@ -15,5 +15,8 @@ mobile/ios/Runner/GoogleService-Info.plist
 backend/bin/
 *.exe
 
+# Build outputs & debug symbols
+dist/
+
 # Flutter / Android Studio artifacts (additional ignores live in mobile/.gitignore)
 *.iml
