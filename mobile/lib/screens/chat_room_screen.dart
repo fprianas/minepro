@@ -183,9 +183,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.minePro;
     final friend = widget.friend;
     return Scaffold(
-      backgroundColor: MineProColors.canvasDark,
+      backgroundColor: p.canvas,
       appBar: AppBar(
         titleSpacing: 0,
         title: InkWell(
@@ -226,10 +227,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                         ),
                         if (friend.isVerified) ...[
                           const SizedBox(width: 4),
-                          const Icon(
+                          Icon(
                             Icons.verified_rounded,
                             size: 15,
-                            color: MineProColors.brandGold,
+                            color: p.accent,
                           ),
                         ],
                       ],
@@ -243,9 +244,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                           '@${friend.username}',
                       ].join(' · '),
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
-                        color: MineProColors.textSecondary,
+                        color: p.textSecondary,
                       ),
                     ),
                   ],
@@ -265,7 +266,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       body: Stack(
         children: [
           Positioned.fill(
-            child: CustomPaint(painter: _ChatWallpaperPainter()),
+            child: CustomPaint(
+              painter: _ChatWallpaperPainter(
+                patternColor: p.chatWallpaperPattern,
+              ),
+            ),
           ),
           Column(
             children: [
@@ -279,7 +284,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                               child: Text(
                                 _error!,
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(color: Colors.redAccent),
+                                style: TextStyle(color: p.danger),
                               ),
                             ),
                           )
@@ -289,18 +294,17 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                   margin: const EdgeInsets.all(24),
                                   padding: const EdgeInsets.all(18),
                                   decoration: BoxDecoration(
-                                    color: MineProColors.surfaceDark
-                                        .withValues(alpha: 0.9),
+                                    color: p.surface.withValues(alpha: 0.94),
                                     borderRadius: BorderRadius.circular(16),
                                     border: Border.all(
-                                      color: MineProColors.borderSubtle,
+                                      color: p.border,
                                     ),
                                   ),
                                   child: Text(
                                     'Mulai obrolan dengan ${friend.fullName}.\nPesan hanya terlihat oleh kalian berdua.',
                                     textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                      color: MineProColors.textSecondary,
+                                    style: TextStyle(
+                                      color: p.textSecondary,
                                       height: 1.4,
                                     ),
                                   ),
@@ -329,10 +333,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 top: false,
                 child: Container(
                   padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-                  decoration: const BoxDecoration(
-                    color: MineProColors.surfaceDark,
+                  decoration: BoxDecoration(
+                    color: p.surface,
                     border: Border(
-                      top: BorderSide(color: MineProColors.borderSubtle),
+                      top: BorderSide(color: p.border),
                     ),
                   ),
                   child: Row(
@@ -341,10 +345,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                       Expanded(
                         child: Container(
                           decoration: BoxDecoration(
-                            color: MineProColors.cardDark,
+                            color: p.cardElevated,
                             borderRadius: BorderRadius.circular(24),
-                            border:
-                                Border.all(color: MineProColors.borderSubtle),
+                            border: Border.all(color: p.border),
                           ),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.end,
@@ -352,9 +355,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                               IconButton(
                                 tooltip: 'Kirim foto',
                                 onPressed: _sending ? null : _sendPhoto,
-                                icon: const Icon(
+                                icon: Icon(
                                   Icons.photo_camera_outlined,
-                                  color: MineProColors.textSecondary,
+                                  color: p.textSecondary,
                                 ),
                               ),
                               Expanded(
@@ -388,12 +391,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                         heroTag: 'send_chat_btn',
                         onPressed: _sending ? null : _sendText,
                         child: _sending
-                            ? const SizedBox(
+                            ? SizedBox(
                                 width: 16,
                                 height: 16,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  color: MineProColors.canvasDark,
+                                  color: p.onAccent,
                                 ),
                               )
                             : const Icon(Icons.send_rounded),
@@ -423,8 +426,10 @@ class _WhatsAppBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bubbleColor =
-        isMe ? MineProColors.chatOutgoing : MineProColors.cardDark;
+    final p = context.minePro;
+    final bubbleColor = isMe ? p.chatOutgoing : p.chatIncoming;
+    final textColor = isMe ? p.chatOutgoingText : p.textPrimary;
+    final metaColor = isMe ? p.chatOutgoingMeta : p.textSecondary;
     final align = isMe ? Alignment.centerRight : Alignment.centerLeft;
 
     return Align(
@@ -447,12 +452,12 @@ class _WhatsAppBubble extends StatelessWidget {
             border: isMe
                 ? null
                 : Border.all(
-                    color: MineProColors.borderSubtle.withValues(alpha: 0.8),
+                    color: p.border.withValues(alpha: 0.9),
                   ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.2),
-                blurRadius: 4,
+                color: p.cardShadow,
+                blurRadius: 6,
                 offset: const Offset(0, 2),
               ),
             ],
@@ -487,8 +492,8 @@ class _WhatsAppBubble extends StatelessWidget {
                   alignment: Alignment.centerLeft,
                   child: Text(
                     message.body,
-                    style: const TextStyle(
-                      color: MineProColors.textPrimary,
+                    style: TextStyle(
+                      color: textColor,
                       fontSize: 14.5,
                       height: 1.38,
                     ),
@@ -501,7 +506,7 @@ class _WhatsAppBubble extends StatelessWidget {
                   Text(
                     timeText,
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.65),
+                      color: metaColor,
                       fontSize: 11,
                     ),
                   ),
@@ -512,7 +517,7 @@ class _WhatsAppBubble extends StatelessWidget {
                       size: 15,
                       color: message.readAt != null
                           ? MineProColors.readBlue
-                          : Colors.white.withValues(alpha: 0.65),
+                          : metaColor,
                     ),
                   ],
                 ],
@@ -525,12 +530,16 @@ class _WhatsAppBubble extends StatelessWidget {
   }
 }
 
-/// Subtle WhatsApp-inspired dark geometric wallpaper pattern for the chat background.
+/// Subtle WhatsApp-inspired geometric wallpaper pattern for the chat background.
 class _ChatWallpaperPainter extends CustomPainter {
+  final Color patternColor;
+
+  const _ChatWallpaperPainter({required this.patternColor});
+
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.025)
+      ..color = patternColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.1;
 
@@ -548,5 +557,6 @@ class _ChatWallpaperPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _ChatWallpaperPainter oldDelegate) =>
+      oldDelegate.patternColor != patternColor;
 }

@@ -62,11 +62,11 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
           }
           final posts = snapshot.data!;
           if (posts.isEmpty) {
-            return const Center(
+            return Center(
               child: Text(
                 'Belum ada postingan tersimpan.\nTap ikon bookmark pada postingan untuk menyimpannya.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: MineProColors.textSecondary),
+                style: TextStyle(color: context.minePro.textSecondary),
               ),
             );
           }

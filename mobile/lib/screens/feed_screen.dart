@@ -15,7 +15,11 @@ class FeedScreen extends StatefulWidget {
   final ApiClient api;
   final UserProfile currentUser;
   final ChatSocketService? chatSocket;
+  final MineProThemeController? themeController;
   final VoidCallback? onOpenExplore;
+  final VoidCallback? onOpenChatTab;
+  final VoidCallback? onOpenBookmarksTab;
+  final VoidCallback? onOpenProfileTab;
   final VoidCallback? onFriendshipsChanged;
 
   const FeedScreen({
@@ -23,7 +27,11 @@ class FeedScreen extends StatefulWidget {
     required this.api,
     required this.currentUser,
     this.chatSocket,
+    this.themeController,
     this.onOpenExplore,
+    this.onOpenChatTab,
+    this.onOpenBookmarksTab,
+    this.onOpenProfileTab,
     this.onFriendshipsChanged,
   });
 
@@ -31,14 +39,53 @@ class FeedScreen extends StatefulWidget {
   State<FeedScreen> createState() => _FeedScreenState();
 }
 
+class _CategoryStyle {
+  final String key;
+  final String label;
+  final IconData icon;
+  final List<Color> gradient;
+
+  const _CategoryStyle(this.key, this.label, this.icon, this.gradient);
+}
+
 class _FeedScreenState extends State<FeedScreen> {
-  static const _categories = <(String, String, IconData)>[
-    ('', 'Semua', Icons.grid_view_rounded),
-    ('safety_k3', 'Safety / K3', Icons.health_and_safety_rounded),
-    ('heavy_equipment', 'Alat Berat', Icons.precision_manufacturing_rounded),
-    ('mining_ops', 'Mining Ops', Icons.terrain_rounded),
-    ('career', 'Karier', Icons.work_outline_rounded),
-    ('general', 'Diskusi', Icons.forum_outlined),
+  static const _categories = <_CategoryStyle>[
+    _CategoryStyle(
+      '',
+      'Semua',
+      Icons.grid_view_rounded,
+      [Color(0xFF2563EB), Color(0xFF1E3A8A)],
+    ),
+    _CategoryStyle(
+      'safety_k3',
+      'Safety K3',
+      Icons.health_and_safety_rounded,
+      [Color(0xFFF97316), Color(0xFFDC2626)],
+    ),
+    _CategoryStyle(
+      'heavy_equipment',
+      'Alat Berat',
+      Icons.precision_manufacturing_rounded,
+      [Color(0xFFF59E0B), Color(0xFFD97706)],
+    ),
+    _CategoryStyle(
+      'mining_ops',
+      'Mining Ops',
+      Icons.terrain_rounded,
+      [Color(0xFF14B8A6), Color(0xFF0F766E)],
+    ),
+    _CategoryStyle(
+      'career',
+      'Karier',
+      Icons.work_outline_rounded,
+      [Color(0xFF0EA5E9), Color(0xFF4F46E5)],
+    ),
+    _CategoryStyle(
+      'general',
+      'Diskusi',
+      Icons.forum_outlined,
+      [Color(0xFF9333EA), Color(0xFFDB2777)],
+    ),
   ];
 
   String _selectedCategory = '';
@@ -198,6 +245,7 @@ class _FeedScreenState extends State<FeedScreen> {
               api: widget.api,
               currentUser: widget.currentUser,
               chatSocket: widget.chatSocket,
+              themeController: widget.themeController,
               username: username,
             ),
           ),
@@ -205,338 +253,951 @@ class _FeedScreenState extends State<FeedScreen> {
         .then((_) => _reload());
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final subtitleParts = [
-      if (widget.currentUser.jobTitle.isNotEmpty) widget.currentUser.jobTitle,
-      if (widget.currentUser.siteLocation.isNotEmpty)
-        widget.currentUser.siteLocation,
-    ];
-    final headerSubtitle = subtitleParts.isNotEmpty
-        ? subtitleParts.join(' · ')
-        : 'Komunitas Pekerja Tambang';
+  String _greetingText() {
+    final hour = DateTime.now().hour;
+    if (hour < 11) return 'Selamat Pagi';
+    if (hour < 15) return 'Selamat Siang';
+    if (hour < 18) return 'Selamat Sore';
+    return 'Selamat Malam';
+  }
 
-    return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 14,
-        title: Row(
-          children: [
-            const MineProLogo(size: 38),
-            const SizedBox(width: 12),
-            Expanded(
+  Widget _buildHeroAndHubCard(BuildContext context) {
+    final p = context.minePro;
+    final topPadding = MediaQuery.of(context).padding.top;
+    final isDark = widget.themeController?.isDark ?? p.isDark;
+    final statusBadgeLabel = widget.currentUser.isVerified ? 'Verified' : 'Basic';
+    final siteText = widget.currentUser.siteLocation.isNotEmpty
+        ? widget.currentUser.siteLocation
+        : (widget.currentUser.jobTitle.isNotEmpty
+            ? widget.currentUser.jobTitle
+            : 'Komunitas Tambang');
+
+    return Stack(
+      children: [
+        // Hero gradient header with subtle mining skyline illustration
+        Container(
+          height: topPadding + 148,
+          width: double.infinity,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [p.heroStart, p.heroMid, p.heroEnd],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+          ),
+          child: CustomPaint(
+            painter: _MiningSkylinePainter(isDark: p.isDark),
+          ),
+        ),
+        Padding(
+          padding: EdgeInsets.only(top: topPadding + 12),
+          child: Column(
+            children: [
+              // Greeting + circular action pills (Theme Toggle, Requests Bell, Account)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _greetingText(),
+                            style: TextStyle(
+                              color: p.heroTextMuted,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            widget.currentUser.fullName.toUpperCase(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: p.heroText,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.2,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    if (widget.themeController != null) ...[
+                      _HeroGlassIconButton(
+                        tooltip:
+                            isDark ? 'Ubah ke Mode Terang' : 'Ubah ke Mode Gelap',
+                        icon: isDark
+                            ? Icons.light_mode_rounded
+                            : Icons.dark_mode_rounded,
+                        onTap: () => widget.themeController!.toggle(),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    _HeroGlassIconButton(
+                      tooltip: 'Refresh & Notifikasi Teman',
+                      icon: _incomingRequests.isNotEmpty
+                          ? Icons.notifications_active_rounded
+                          : Icons.notifications_none_rounded,
+                      badgeCount: _incomingRequests.length,
+                      onTap: () => _reload(silent: true),
+                    ),
+                    const SizedBox(width: 8),
+                    Material(
+                      color: Colors.white.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(24),
+                      child: InkWell(
+                        onTap: widget.onOpenProfileTab,
+                        borderRadius: BorderRadius.circular(24),
+                        child: Container(
+                          padding: const EdgeInsets.fromLTRB(5, 4, 10, 4),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.28),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const MineProLogo(size: 22),
+                              const SizedBox(width: 6),
+                              Text(
+                                'ID',
+                                style: TextStyle(
+                                  color: p.heroText,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 12,
+                                ),
+                              ),
+                              Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                                size: 16,
+                                color: p.heroText,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              // Floating elevated white/slate summary card overlapping the hero edge
+              Container(
+                margin: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+                decoration: BoxDecoration(
+                  color: p.card,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: p.border),
+                  boxShadow: [
+                    BoxShadow(
+                      color: p.cardShadow,
+                      blurRadius: 22,
+                      offset: const Offset(0, 10),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        // Left brand + CTA pill (mirrors KAI's logo + outlined CTA button)
+                        Expanded(
+                          flex: 4,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const MineProLogo(size: 20),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      'MinePro',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: p.textPrimary,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 14.5,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              SizedBox(
+                                height: 29,
+                                child: OutlinedButton(
+                                  onPressed: () => _openComposer(),
+                                  style: OutlinedButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                    ),
+                                    side: BorderSide(
+                                      color: p.softTileIcon,
+                                      width: 1.2,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    'Buat Post',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: p.softTileIcon,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          height: 46,
+                          width: 1,
+                          color: p.border,
+                          margin: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
+                        // Right 3 mini horizontal actions (mirrors Scan / Top Up / Riwayat)
+                        Expanded(
+                          flex: 7,
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: _CardMiniAction(
+                                  icon: Icons.edit_note_rounded,
+                                  label: 'Posting',
+                                  onTap: () => _openComposer(),
+                                ),
+                              ),
+                              Expanded(
+                                child: _CardMiniAction(
+                                  icon: Icons.chat_outlined,
+                                  label: 'Chat',
+                                  onTap: widget.onOpenChatTab,
+                                ),
+                              ),
+                              Expanded(
+                                child: _CardMiniAction(
+                                  icon: Icons.group_add_outlined,
+                                  label: 'Teman',
+                                  onTap: widget.onOpenExplore,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 11),
+                    Divider(height: 1, color: p.border),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            color: MineProColors.brandGold.withValues(
+                              alpha: 0.18,
+                            ),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.location_on_rounded,
+                            size: 14,
+                            color: p.accentText,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(
+                                  text: '${_posts.length} Feed ',
+                                  style: TextStyle(
+                                    color: p.accentText,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                                TextSpan(
+                                  text: '· $siteText',
+                                  style: TextStyle(
+                                    color: p.textSecondary,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        InkWell(
+                          onTap: widget.onOpenProfileTab,
+                          borderRadius: BorderRadius.circular(20),
+                          child: Container(
+                            padding: const EdgeInsets.fromLTRB(8, 4, 5, 4),
+                            decoration: BoxDecoration(
+                              color: p.softTileBg,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: p.border),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  widget.currentUser.isVerified
+                                      ? Icons.verified_rounded
+                                      : Icons.shield_outlined,
+                                  size: 14,
+                                  color: p.softTileIcon,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  statusBadgeLabel,
+                                  style: TextStyle(
+                                    color: p.softTileIcon,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 15,
+                                  color: p.softTileIcon,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCircularCategories(BuildContext context) {
+    final p = context.minePro;
+    return SizedBox(
+      height: 92,
+      child: ListView.separated(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        scrollDirection: Axis.horizontal,
+        itemCount: _categories.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 14),
+        itemBuilder: (_, index) {
+          final cat = _categories[index];
+          final selected = _selectedCategory == cat.key;
+          return GestureDetector(
+            onTap: () {
+              if (_selectedCategory == cat.key) return;
+              _selectedCategory = cat.key;
+              _reload();
+            },
+            child: SizedBox(
+              width: 64,
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Text(
-                    'Mine Pro',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 18,
-                      height: 1.1,
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    width: 54,
+                    height: 54,
+                    padding: selected ? const EdgeInsets.all(2.5) : EdgeInsets.zero,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: selected
+                          ? Border.all(color: p.accent, width: 2.2)
+                          : null,
+                      boxShadow: selected
+                          ? [
+                              BoxShadow(
+                                color: cat.gradient.first.withValues(alpha: 0.35),
+                                blurRadius: 10,
+                                offset: const Offset(0, 4),
+                              ),
+                            ]
+                          : null,
+                    ),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(
+                          colors: cat.gradient,
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                      ),
+                      child: Icon(cat.icon, color: Colors.white, size: 24),
                     ),
                   ),
+                  const SizedBox(height: 6),
                   Text(
-                    headerSubtitle,
+                    cat.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: MineProColors.textSecondary,
-                      fontWeight: FontWeight.w400,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                      color: selected ? p.accentText : p.textPrimary,
                     ),
                   ),
                 ],
               ),
             ),
-          ],
-        ),
-        actions: [
-          if (!_showIntro)
-            IconButton(
-              tooltip: 'Tentang Mine Pro',
-              onPressed: () async {
-                await widget.api.setIntroDismissed(false);
-                if (mounted) setState(() => _showIntro = true);
-              },
-              icon: const Icon(Icons.info_outline_rounded),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildQuickShortcutGrid(BuildContext context) {
+    final p = context.minePro;
+    final isDark = widget.themeController?.isDark ?? p.isDark;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: _SoftShortcutItem(
+              icon: Icons.add_a_photo_outlined,
+              label: 'Buat\nPost',
+              onTap: () => _openComposer(),
             ),
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: _reload,
-            icon: const Icon(Icons.refresh_rounded),
+          ),
+          Expanded(
+            child: _SoftShortcutItem(
+              icon: Icons.person_search_outlined,
+              label: 'Cari\nTeman',
+              onTap: widget.onOpenExplore,
+            ),
+          ),
+          Expanded(
+            child: _SoftShortcutItem(
+              icon: Icons.bookmark_border_rounded,
+              label: 'Post\nDisimpan',
+              onTap: widget.onOpenBookmarksTab,
+            ),
+          ),
+          Expanded(
+            child: _SoftShortcutItem(
+              icon: isDark
+                  ? Icons.light_mode_outlined
+                  : Icons.dark_mode_outlined,
+              label: isDark ? 'Mode\nTerang' : 'Mode\nGelap',
+              onTap: () => widget.themeController?.toggle(),
+            ),
           ),
         ],
       ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.minePro;
+
+    return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _openComposer,
+        onPressed: () => _openComposer(),
         icon: const Icon(Icons.edit_rounded, size: 20),
         label: const Text(
           'Post',
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
       ),
-      body: Column(
-        children: [
-          Container(
-            decoration: const BoxDecoration(
-              color: MineProColors.surfaceDark,
-              border: Border(
-                bottom: BorderSide(color: MineProColors.borderSubtle),
+      body: RefreshIndicator(
+        onRefresh: () => _reload(silent: true),
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 96),
+          children: [
+            _buildHeroAndHubCard(context),
+            const SizedBox(height: 16),
+            _buildCircularCategories(context),
+            const SizedBox(height: 10),
+            _buildQuickShortcutGrid(context),
+            const SizedBox(height: 16),
+            if (_showIntro) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: MineProIntroCard(
+                  onDismiss: () async {
+                    await widget.api.setIntroDismissed(true);
+                    if (mounted) {
+                      setState(() => _showIntro = false);
+                    }
+                  },
+                  onFindFriends: () => widget.onOpenExplore?.call(),
+                ),
               ),
-            ),
-            padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
-            child: SizedBox(
-              height: 36,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: _categories.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (_, index) {
-                  final cat = _categories[index];
-                  final selected = _selectedCategory == cat.$1;
-                  return FilterChip(
-                    avatar: Icon(
-                      cat.$3,
-                      size: 15,
-                      color: selected
-                          ? MineProColors.brandGold
-                          : MineProColors.textSecondary,
-                    ),
-                    label: Text(cat.$2),
-                    selected: selected,
-                    showCheckmark: false,
-                    onSelected: (_) {
-                      _selectedCategory = cat.$1;
-                      _reload();
+              const SizedBox(height: 16),
+            ] else ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: () async {
+                      await widget.api.setIntroDismissed(false);
+                      if (mounted) setState(() => _showIntro = true);
                     },
-                  );
-                },
+                    icon: const Icon(Icons.info_outline_rounded, size: 16),
+                    label: const Text('Tampilkan Info MinePro'),
+                  ),
+                ),
               ),
-            ),
-          ),
-          Expanded(
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : _error != null
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text('Gagal memuat beranda: $_error'),
-                              const SizedBox(height: 12),
-                              OutlinedButton(
-                                onPressed: _reload,
-                                child: const Text('Coba Lagi'),
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                    : RefreshIndicator(
-                        onRefresh: () => _reload(silent: true),
-                        child: ListView(
-                          padding: const EdgeInsets.fromLTRB(12, 12, 12, 92),
-                          children: [
-                            if (_showIntro) ...[
-                              MineProIntroCard(
-                                onDismiss: () async {
-                                  await widget.api.setIntroDismissed(true);
-                                  if (mounted) {
-                                    setState(() => _showIntro = false);
-                                  }
-                                },
-                                onFindFriends: () =>
-                                    widget.onOpenExplore?.call(),
-                              ),
-                              const SizedBox(height: 14),
-                            ],
-                            if (_incomingRequests.isNotEmpty) ...[
-                              _IncomingRequestsSection(
-                                requests: _incomingRequests,
-                                onTapUser: _openUserProfile,
-                                onAccept: (userId) async {
-                                  await widget.api.acceptFriendRequest(userId);
-                                  _reload(silent: true);
-                                  widget.onFriendshipsChanged?.call();
-                                },
-                                onDecline: (userId) async {
-                                  await widget.api.declineFriendRequest(userId);
-                                  _reload(silent: true);
-                                  widget.onFriendshipsChanged?.call();
-                                },
-                              ),
-                              const SizedBox(height: 14),
-                            ],
-                            if (_suggestions.isNotEmpty) ...[
-                              _SuggestFriendsSection(
-                                suggestions: _suggestions,
-                                onTapUser: _openUserProfile,
-                                onAddFriend: (userId) async {
-                                  await widget.api.sendFriendRequest(userId);
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          'Permintaan pertemanan terkirim. Setelah disetujui, kalian bisa saling melihat feed.',
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                  _reload(silent: true);
-                                  widget.onFriendshipsChanged?.call();
-                                },
-                              ),
-                              const SizedBox(height: 16),
-                            ],
-                            const Padding(
-                              padding: EdgeInsets.only(bottom: 10),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Icons.dynamic_feed_rounded,
-                                    size: 18,
-                                    color: MineProColors.brandGold,
-                                  ),
-                                  SizedBox(width: 8),
-                                  Text(
-                                    'Feed Teman',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 15.5,
-                                    ),
-                                  ),
-                                ],
-                              ),
+            ],
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 40),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_error != null)
+              Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Gagal memuat beranda: $_error',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      onPressed: _reload,
+                      child: const Text('Coba Lagi'),
+                    ),
+                  ],
+                ),
+              )
+            else ...[
+              if (_incomingRequests.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: _IncomingRequestsSection(
+                    requests: _incomingRequests,
+                    onTapUser: _openUserProfile,
+                    onAccept: (userId) async {
+                      await widget.api.acceptFriendRequest(userId);
+                      _reload(silent: true);
+                      widget.onFriendshipsChanged?.call();
+                    },
+                    onDecline: (userId) async {
+                      await widget.api.declineFriendRequest(userId);
+                      _reload(silent: true);
+                      widget.onFriendshipsChanged?.call();
+                    },
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+              if (_suggestions.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: _SuggestFriendsSection(
+                    suggestions: _suggestions,
+                    onTapUser: _openUserProfile,
+                    onAddFriend: (userId) async {
+                      await widget.api.sendFriendRequest(userId);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Permintaan pertemanan terkirim. Setelah disetujui, kalian bisa saling melihat feed.',
                             ),
-                            if (_posts.isEmpty)
-                              Card(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(24),
-                                  child: Column(
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.all(14),
-                                        decoration: BoxDecoration(
-                                          color: MineProColors.brandGold
-                                              .withValues(alpha: 0.14),
-                                          shape: BoxShape.circle,
-                                        ),
-                                        child: const Icon(
-                                          Icons.group_add_outlined,
-                                          size: 36,
-                                          color: MineProColors.brandGold,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 12),
-                                      const Text(
-                                        'Feed teman masih kosong',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 15.5,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      const Text(
-                                        'Tambahkan teman dari "Suggest Friend" di atas. Begitu permintaan disetujui, postingan kalian akan muncul di sini!',
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          color: MineProColors.textSecondary,
-                                          fontSize: 13,
-                                          height: 1.4,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              )
-                            else
-                              ..._posts.map(
-                                (post) => Padding(
-                                  padding: const EdgeInsets.only(bottom: 12),
-                                  child: PostCard(
-                                    post: post,
-                                    currentUserId: widget.currentUser.id,
-                                    onTapAuthor: () =>
-                                        _openUserProfile(post.author.username),
-                                    onToggleLike: () async {
-                                      final nextLiked = !post.isLiked;
-                                      final count = await widget.api.setLike(
-                                        post.id,
-                                        like: nextLiked,
-                                      );
-                                      if (!mounted) return;
-                                      setState(() {
-                                        final idx = _posts
-                                            .indexWhere((p) => p.id == post.id);
-                                        if (idx != -1) {
-                                          _posts[idx] = _posts[idx].copyWith(
-                                            isLiked: nextLiked,
-                                            likesCount: count,
-                                          );
-                                        }
-                                      });
-                                    },
-                                    onToggleBookmark: () async {
-                                      final nextBookmarked =
-                                          !post.isBookmarked;
-                                      final saved = await widget.api.setBookmark(
-                                        post.id,
-                                        bookmark: nextBookmarked,
-                                      );
-                                      if (!mounted) return;
-                                      setState(() {
-                                        final idx = _posts
-                                            .indexWhere((p) => p.id == post.id);
-                                        if (idx != -1) {
-                                          _posts[idx] = _posts[idx].copyWith(
-                                            isBookmarked: saved,
-                                          );
-                                        }
-                                      });
-                                    },
-                                    onOpenComments: () => showCommentsSheet(
-                                      context: context,
-                                      api: widget.api,
-                                      post: post,
-                                      socket: widget.chatSocket,
-                                      onCommentAdded: () {
-                                        if (!mounted) return;
-                                        setState(() {
-                                          final idx = _posts.indexWhere(
-                                            (p) => p.id == post.id,
-                                          );
-                                          if (idx != -1) {
-                                            _posts[idx] = _posts[idx].copyWith(
-                                              commentsCount:
-                                                  _posts[idx].commentsCount + 1,
-                                            );
-                                          }
-                                        });
-                                      },
-                                    ),
-                                    onEdit: () => _openComposer(post),
-                                    onDelete: () async {
-                                      await widget.api.deletePost(post.id);
-                                      if (!mounted) return;
-                                      setState(() {
-                                        _posts.removeWhere(
-                                          (p) => p.id == post.id,
-                                        );
-                                      });
-                                    },
-                                  ),
-                                ),
-                              ),
-                          ],
+                          ),
+                        );
+                      }
+                      _reload(silent: true);
+                      widget.onFriendshipsChanged?.call();
+                    },
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.dynamic_feed_rounded,
+                      size: 18,
+                      color: p.accentText,
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'Feed Teman',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15.5,
                         ),
                       ),
+                    ),
+                    IconButton(
+                      tooltip: 'Muat ulang',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: _reload,
+                      icon: Icon(
+                        Icons.refresh_rounded,
+                        size: 20,
+                        color: p.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (_posts.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: p.accent.withValues(alpha: 0.14),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              Icons.group_add_outlined,
+                              size: 36,
+                              color: p.accentText,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'Feed teman masih kosong',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15.5,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Tambahkan teman dari "Suggest Friend" di atas. Begitu permintaan disetujui, postingan kalian akan muncul di sini!',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: p.textSecondary,
+                              fontSize: 13,
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                )
+              else
+                ..._posts.map(
+                  (post) => Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: PostCard(
+                      post: post,
+                      currentUserId: widget.currentUser.id,
+                      onTapAuthor: () => _openUserProfile(post.author.username),
+                      onToggleLike: () async {
+                        final nextLiked = !post.isLiked;
+                        final count = await widget.api.setLike(
+                          post.id,
+                          like: nextLiked,
+                        );
+                        if (!mounted) return;
+                        setState(() {
+                          final idx = _posts.indexWhere((x) => x.id == post.id);
+                          if (idx != -1) {
+                            _posts[idx] = _posts[idx].copyWith(
+                              isLiked: nextLiked,
+                              likesCount: count,
+                            );
+                          }
+                        });
+                      },
+                      onToggleBookmark: () async {
+                        final nextBookmarked = !post.isBookmarked;
+                        final saved = await widget.api.setBookmark(
+                          post.id,
+                          bookmark: nextBookmarked,
+                        );
+                        if (!mounted) return;
+                        setState(() {
+                          final idx = _posts.indexWhere((x) => x.id == post.id);
+                          if (idx != -1) {
+                            _posts[idx] = _posts[idx].copyWith(
+                              isBookmarked: saved,
+                            );
+                          }
+                        });
+                      },
+                      onOpenComments: () => showCommentsSheet(
+                        context: context,
+                        api: widget.api,
+                        post: post,
+                        socket: widget.chatSocket,
+                        onCommentAdded: () {
+                          if (!mounted) return;
+                          setState(() {
+                            final idx =
+                                _posts.indexWhere((x) => x.id == post.id);
+                            if (idx != -1) {
+                              _posts[idx] = _posts[idx].copyWith(
+                                commentsCount: _posts[idx].commentsCount + 1,
+                              );
+                            }
+                          });
+                        },
+                      ),
+                      onEdit: () => _openComposer(post),
+                      onDelete: () async {
+                        await widget.api.deletePost(post.id);
+                        if (!mounted) return;
+                        setState(() {
+                          _posts.removeWhere((x) => x.id == post.id);
+                        });
+                      },
+                    ),
+                  ),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HeroGlassIconButton extends StatelessWidget {
+  final String tooltip;
+  final IconData icon;
+  final int badgeCount;
+  final VoidCallback onTap;
+
+  const _HeroGlassIconButton({
+    required this.tooltip,
+    required this.icon,
+    this.badgeCount = 0,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.minePro;
+    return Tooltip(
+      message: tooltip,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Material(
+            color: Colors.white.withValues(alpha: 0.18),
+            shape: const CircleBorder(),
+            child: InkWell(
+              onTap: onTap,
+              customBorder: const CircleBorder(),
+              child: Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.28),
+                  ),
+                ),
+                child: Icon(icon, size: 19, color: p.heroText),
+              ),
+            ),
           ),
+          if (badgeCount > 0)
+            Positioned(
+              right: -2,
+              top: -2,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                decoration: BoxDecoration(
+                  color: MineProColors.brandRed,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.white, width: 1.2),
+                ),
+                child: Text(
+                  badgeCount > 9 ? '9+' : '$badgeCount',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
   }
+}
+
+class _CardMiniAction extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  const _CardMiniAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.minePro;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 22, color: p.softTileIcon),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: p.textPrimary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SoftShortcutItem extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  const _SoftShortcutItem({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.minePro;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: p.softTileBg,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: p.border.withValues(alpha: 0.65),
+                ),
+              ),
+              child: Icon(icon, color: p.softTileIcon, size: 24),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: p.textPrimary,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                height: 1.25,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MiningSkylinePainter extends CustomPainter {
+  final bool isDark;
+
+  const _MiningSkylinePainter({required this.isDark});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final silhouette = Paint()
+      ..color = Colors.white.withValues(alpha: isDark ? 0.05 : 0.08);
+    final accentLine = Paint()
+      ..color = Colors.white.withValues(alpha: isDark ? 0.06 : 0.12)
+      ..strokeWidth = 1.4
+      ..style = PaintingStyle.stroke;
+
+    // Terraced open-pit mountain & headframe crane silhouettes along header bottom
+    final pitPath = Path()
+      ..moveTo(0, size.height)
+      ..lineTo(0, size.height * 0.62)
+      ..lineTo(size.width * 0.16, size.height * 0.56)
+      ..lineTo(size.width * 0.24, size.height * 0.72)
+      ..lineTo(size.width * 0.44, size.height * 0.64)
+      ..lineTo(size.width * 0.58, size.height * 0.48)
+      ..lineTo(size.width * 0.72, size.height * 0.68)
+      ..lineTo(size.width * 0.88, size.height * 0.54)
+      ..lineTo(size.width, size.height * 0.64)
+      ..lineTo(size.width, size.height)
+      ..close();
+    canvas.drawPath(pitPath, silhouette);
+
+    // Subtle industrial derrick / hoist tower outline on right
+    final tx = size.width * 0.74;
+    final ty = size.height * 0.34;
+    canvas.drawLine(Offset(tx, ty), Offset(tx - 14, size.height * 0.72), accentLine);
+    canvas.drawLine(Offset(tx, ty), Offset(tx + 14, size.height * 0.72), accentLine);
+    canvas.drawCircle(Offset(tx, ty), 5, accentLine);
+  }
+
+  @override
+  bool shouldRepaint(covariant _MiningSkylinePainter oldDelegate) =>
+      oldDelegate.isDark != isDark;
 }
 
 class _IncomingRequestsSection extends StatelessWidget {
@@ -554,6 +1215,7 @@ class _IncomingRequestsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.minePro;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -562,10 +1224,10 @@ class _IncomingRequestsSection extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.notifications_active_outlined,
                   size: 18,
-                  color: MineProColors.brandGold,
+                  color: p.accentText,
                 ),
                 const SizedBox(width: 8),
                 Text(
@@ -612,9 +1274,9 @@ class _IncomingRequestsSection extends StatelessWidget {
                                   req.user.jobTitle,
                               ].join(' · '),
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
-                                color: MineProColors.textSecondary,
+                                color: p.textSecondary,
                               ),
                             ),
                           ],
@@ -654,26 +1316,31 @@ class _SuggestFriendsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.minePro;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Row(
+        Row(
           children: [
             Icon(
               Icons.person_add_outlined,
               size: 18,
-              color: MineProColors.brandGold,
+              color: p.accentText,
             ),
-            SizedBox(width: 8),
-            Text(
-              'Suggest Friend · Rekomendasi Teman',
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+            const SizedBox(width: 8),
+            const Expanded(
+              child: Text(
+                'Suggest Friend · Rekomendasi Teman',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+              ),
             ),
           ],
         ),
         const SizedBox(height: 10),
         SizedBox(
-          height: 176,
+          height: 182,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: suggestions.length,
@@ -714,8 +1381,8 @@ class _SuggestFriendsSection extends StatelessWidget {
                                     : '@${u.username}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: MineProColors.textSecondary,
+                                style: TextStyle(
+                                  color: p.textSecondary,
                                   fontSize: 11.5,
                                 ),
                               ),
@@ -724,9 +1391,10 @@ class _SuggestFriendsSection extends StatelessWidget {
                                   u.siteLocation,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: MineProColors.brandGoldSoft,
+                                  style: TextStyle(
+                                    color: p.accentText,
                                     fontSize: 11,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
                             ],

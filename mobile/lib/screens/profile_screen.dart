@@ -13,6 +13,7 @@ class ProfileScreen extends StatefulWidget {
   final ApiClient api;
   final UserProfile currentUser;
   final ChatSocketService? chatSocket;
+  final MineProThemeController? themeController;
   final String? username;
   final VoidCallback? onLogout;
   final void Function(UserProfile updated)? onProfileUpdated;
@@ -22,6 +23,7 @@ class ProfileScreen extends StatefulWidget {
     required this.api,
     required this.currentUser,
     this.chatSocket,
+    this.themeController,
     this.username,
     this.onLogout,
     this.onProfileUpdated,
@@ -106,9 +108,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final updated = await showModalBottomSheet<UserProfile>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: MineProColors.surfaceDark,
+      backgroundColor: context.minePro.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) => Padding(
@@ -128,7 +130,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: MineProColors.borderSubtle,
+                      color: ctx.minePro.border,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -387,6 +389,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           final (user, posts) = snapshot.data!;
+          final p = context.minePro;
           final canSeeFeed =
               _isOwnProfile || user.friendshipStatus == 'accepted';
 
@@ -402,14 +405,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     children: [
                       // Industrial hero cover banner
                       Container(
-                        height: 82,
+                        height: 88,
                         width: double.infinity,
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
                           gradient: LinearGradient(
                             colors: [
-                              Color(0xFF283A46),
-                              Color(0xFF17242D),
-                              MineProColors.surfaceDark,
+                              p.heroStart,
+                              p.heroMid,
+                              p.heroEnd,
                             ],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
@@ -423,20 +426,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: MineProColors.brandGold
-                                .withValues(alpha: 0.16),
+                            color: Colors.white.withValues(alpha: 0.18),
                             borderRadius: BorderRadius.circular(20),
                             border: Border.all(
-                              color: MineProColors.brandGold
-                                  .withValues(alpha: 0.45),
+                              color: Colors.white.withValues(alpha: 0.35),
                             ),
                           ),
                           child: Text(
                             user.accountTier.toUpperCase() == 'PRO'
                                 ? 'MINE PRO ENTERPRISE'
                                 : 'MINE PRO MEMBER',
-                            style: const TextStyle(
-                              color: MineProColors.brandGoldSoft,
+                            style: TextStyle(
+                              color: p.heroText,
                               fontSize: 10.5,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 0.5,
@@ -474,19 +475,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                             child: Container(
                                               padding: const EdgeInsets.all(5),
                                               decoration: BoxDecoration(
-                                                color: MineProColors.brandGold,
+                                                color: p.accent,
                                                 shape: BoxShape.circle,
                                                 border: Border.all(
-                                                  color:
-                                                      MineProColors.surfaceDark,
+                                                  color: p.card,
                                                   width: 2,
                                                 ),
                                               ),
-                                              child: const Icon(
+                                              child: Icon(
                                                 Icons.camera_alt_rounded,
                                                 size: 13,
-                                                color:
-                                                    MineProColors.canvasDark,
+                                                color: p.onAccent,
                                               ),
                                             ),
                                           ),
@@ -516,20 +515,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                               ),
                                               if (user.isVerified) ...[
                                                 const SizedBox(width: 6),
-                                                const Icon(
+                                                Icon(
                                                   Icons.verified_rounded,
                                                   size: 18,
-                                                  color:
-                                                      MineProColors.brandGold,
+                                                  color: p.accent,
                                                 ),
                                               ],
                                             ],
                                           ),
                                           Text(
                                             '@${user.username}',
-                                            style: const TextStyle(
-                                              color:
-                                                  MineProColors.textSecondary,
+                                            style: TextStyle(
+                                              color: p.textSecondary,
                                               fontSize: 13,
                                             ),
                                           ),
@@ -546,11 +543,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               Container(
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
-                                  color: MineProColors.cardDark,
+                                  color: p.cardElevated,
                                   borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: MineProColors.borderSubtle,
-                                  ),
+                                  border: Border.all(color: p.border),
                                 ),
                                 child: Column(
                                   children: [
@@ -595,10 +590,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 children: user.certifications
                                     .map(
                                       (cert) => Chip(
-                                        avatar: const Icon(
+                                        avatar: Icon(
                                           Icons.workspace_premium_outlined,
                                           size: 14,
-                                          color: MineProColors.brandGold,
+                                          color: p.accentText,
                                         ),
                                         label: Text(
                                           cert,
@@ -639,6 +634,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ],
                   ),
                 ),
+                if (_isOwnProfile && widget.themeController != null) ...[
+                  const SizedBox(height: 12),
+                  Card(
+                    child: SwitchListTile(
+                      secondary: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: p.softTileBg,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(
+                          widget.themeController!.isDark
+                              ? Icons.dark_mode_rounded
+                              : Icons.light_mode_rounded,
+                          color: p.softTileIcon,
+                        ),
+                      ),
+                      title: const Text(
+                        'Mode Gelap (Dark Mode)',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                        ),
+                      ),
+                      subtitle: Text(
+                        widget.themeController!.isDark
+                            ? 'Nyaman untuk shift malam & ruangan minim cahaya'
+                            : 'Mode terang modern dengan kontras optimal di lapangan',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: p.textSecondary,
+                        ),
+                      ),
+                      value: widget.themeController!.isDark,
+                      onChanged: (val) => widget.themeController!.setDark(val),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 Text(
                   'Postingan (${canSeeFeed ? posts.length : 0})',
@@ -654,17 +687,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       padding: const EdgeInsets.all(20),
                       child: Column(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.lock_outline_rounded,
                             size: 36,
-                            color: MineProColors.brandGold,
+                            color: p.accentText,
                           ),
                           const SizedBox(height: 8),
                           Text(
                             'Tambahkan @${user.username} sebagai teman dan tunggu persetujuannya untuk saling melihat feed.',
                             textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: MineProColors.textSecondary,
+                            style: TextStyle(
+                              color: p.textSecondary,
                             ),
                           ),
                         ],
@@ -672,12 +705,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   )
                 else if (posts.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 24),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
                     child: Center(
                       child: Text(
                         'Belum ada postingan.',
-                        style: TextStyle(color: MineProColors.textSecondary),
+                        style: TextStyle(color: p.textSecondary),
                       ),
                     ),
                   )
@@ -752,23 +785,20 @@ class _InfoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.minePro;
     return Row(
       children: [
         Icon(
           icon,
           size: 16,
-          color: highlight
-              ? MineProColors.brandGold
-              : MineProColors.textSecondary,
+          color: highlight ? p.accentText : p.textSecondary,
         ),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
             text,
             style: TextStyle(
-              color: highlight
-                  ? MineProColors.brandGoldSoft
-                  : MineProColors.textPrimary,
+              color: highlight ? p.accentText : p.textPrimary,
               fontWeight: highlight ? FontWeight.w700 : FontWeight.w500,
               fontSize: 13,
             ),
@@ -787,12 +817,13 @@ class _StatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.minePro;
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 10),
       decoration: BoxDecoration(
-        color: MineProColors.cardDark,
+        color: p.cardElevated,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: MineProColors.borderSubtle),
+        border: Border.all(color: p.border),
       ),
       child: Column(
         children: [
@@ -803,9 +834,9 @@ class _StatTile extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
-              color: MineProColors.textSecondary,
+              color: p.textSecondary,
             ),
           ),
         ],

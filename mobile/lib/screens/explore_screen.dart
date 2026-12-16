@@ -95,10 +95,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
       body: Column(
         children: [
           Container(
-            decoration: const BoxDecoration(
-              color: MineProColors.surfaceDark,
+            decoration: BoxDecoration(
+              color: context.minePro.surface,
               border: Border(
-                bottom: BorderSide(color: MineProColors.borderSubtle),
+                bottom: BorderSide(color: context.minePro.border),
               ),
             ),
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
@@ -181,13 +181,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
         }
         final users = snapshot.data!;
         if (users.isEmpty) {
-          return const Center(
+          return Center(
             child: Padding(
-              padding: EdgeInsets.all(24),
+              padding: const EdgeInsets.all(24),
               child: Text(
                 'Belum ada rekomendasi atau pengguna lain yang cocok.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: MineProColors.textSecondary),
+                style: TextStyle(color: context.minePro.textSecondary),
               ),
             ),
           );
@@ -217,10 +217,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
         }
         final bundle = snapshot.data!;
         if (bundle.incoming.isEmpty && bundle.outgoing.isEmpty) {
-          return const Center(
+          return Center(
             child: Text(
               'Belum ada permintaan pertemanan tertunda.',
-              style: TextStyle(color: MineProColors.textSecondary),
+              style: TextStyle(color: context.minePro.textSecondary),
             ),
           );
         }
@@ -275,13 +275,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
         }
         final friends = snapshot.data!;
         if (friends.isEmpty) {
-          return const Center(
+          return Center(
             child: Padding(
-              padding: EdgeInsets.all(24),
+              padding: const EdgeInsets.all(24),
               child: Text(
                 'Anda belum memiliki teman.\nTambahkan teman dari tab Suggest Friend!',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: MineProColors.textSecondary),
+                style: TextStyle(color: context.minePro.textSecondary),
               ),
             ),
           );
@@ -329,14 +329,14 @@ class _ExploreScreenState extends State<ExploreScreen> {
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                           if (u.isVerified)
-                            const WidgetSpan(
+                            WidgetSpan(
                               alignment: PlaceholderAlignment.middle,
                               child: Padding(
-                                padding: EdgeInsets.only(left: 4),
+                                padding: const EdgeInsets.only(left: 4),
                                 child: Icon(
                                   Icons.verified_rounded,
                                   size: 15,
-                                  color: MineProColors.brandGold,
+                                  color: context.minePro.accent,
                                 ),
                               ),
                             ),
@@ -355,9 +355,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       ].join(' · '),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: MineProColors.textSecondary,
+                        color: context.minePro.textSecondary,
                       ),
                     ),
                   ],
@@ -471,7 +471,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 _reloadAll();
                 widget.onFriendshipsChanged?.call();
               },
-              icon: const Icon(Icons.close_rounded, color: Colors.redAccent),
+              icon: Icon(Icons.close_rounded, color: context.minePro.danger),
             ),
             FilledButton(
               onPressed: () async {

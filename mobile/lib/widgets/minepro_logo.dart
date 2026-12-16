@@ -153,17 +153,18 @@ class MineProAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.minePro;
     final initial =
         fullName.trim().isNotEmpty ? fullName.trim()[0].toUpperCase() : 'M';
     final spec = MinerAvatarSpec.tryParse(avatarUrl);
 
     Widget initialFallback() => CircleAvatar(
           radius: radius,
-          backgroundColor: MineProColors.cardElevated,
+          backgroundColor: p.cardElevated,
           child: Text(
             initial,
             style: TextStyle(
-              color: MineProColors.brandGold,
+              color: p.accentText,
               fontWeight: FontWeight.w800,
               fontSize: radius * 0.72,
             ),
@@ -202,7 +203,7 @@ class MineProAvatar extends StatelessWidget {
       ),
       child: CircleAvatar(
         radius: radius,
-        backgroundColor: MineProColors.canvasDark,
+        backgroundColor: p.surface,
         child: avatar,
       ),
     );

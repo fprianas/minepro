@@ -19,13 +19,21 @@ class MineProApp extends StatefulWidget {
 
 class _MineProAppState extends State<MineProApp> {
   final ApiClient _api = ApiClient();
+  final MineProThemeController _themeController = MineProThemeController();
   UserProfile? _currentUser;
   bool _initializing = true;
 
   @override
   void initState() {
     super.initState();
+    _themeController.load();
     _restoreSession();
+  }
+
+  @override
+  void dispose() {
+    _themeController.dispose();
+    super.dispose();
   }
 
   Future<void> _restoreSession() async {
@@ -51,40 +59,48 @@ class _MineProAppState extends State<MineProApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Mine Pro',
-      debugShowCheckedModeBanner: false,
-      theme: buildMineProTheme(),
-      home: _initializing
-          ? const Scaffold(
-              body: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    MineProLogo(size: 72),
-                    SizedBox(height: 16),
-                    CircularProgressIndicator(),
-                  ],
+    return ListenableBuilder(
+      listenable: _themeController,
+      builder: (context, _) => MaterialApp(
+        title: 'Mine Pro',
+        debugShowCheckedModeBanner: false,
+        theme: buildMineProLightTheme(),
+        darkTheme: buildMineProDarkTheme(),
+        themeMode: _themeController.mode,
+        home: _initializing
+            ? const Scaffold(
+                body: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      MineProLogo(size: 72),
+                      SizedBox(height: 16),
+                      CircularProgressIndicator(),
+                    ],
+                  ),
                 ),
-              ),
-            )
-          : _currentUser == null
-              ? AuthScreen(
-                  api: _api,
-                  onAuthenticated: (user) => setState(() => _currentUser = user),
-                )
-              : HomeShell(
-                  api: _api,
-                  currentUser: _currentUser!,
-                  onProfileUpdated: (updated) =>
-                      setState(() => _currentUser = updated),
-                  onLogout: () async {
-                    await _api.clearToken();
-                    if (mounted) {
-                      setState(() => _currentUser = null);
-                    }
-                  },
-                ),
+              )
+            : _currentUser == null
+                ? AuthScreen(
+                    api: _api,
+                    themeController: _themeController,
+                    onAuthenticated: (user) =>
+                        setState(() => _currentUser = user),
+                  )
+                : HomeShell(
+                    api: _api,
+                    currentUser: _currentUser!,
+                    themeController: _themeController,
+                    onProfileUpdated: (updated) =>
+                        setState(() => _currentUser = updated),
+                    onLogout: () async {
+                      await _api.clearToken();
+                      if (mounted) {
+                        setState(() => _currentUser = null);
+                      }
+                    },
+                  ),
+      ),
     );
   }
 }

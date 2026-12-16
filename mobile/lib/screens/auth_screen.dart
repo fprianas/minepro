@@ -8,11 +8,13 @@ import 'package:minepro_app/widgets/minepro_logo.dart';
 
 class AuthScreen extends StatefulWidget {
   final ApiClient api;
+  final MineProThemeController? themeController;
   final void Function(UserProfile user) onAuthenticated;
 
   const AuthScreen({
     super.key,
     required this.api,
+    this.themeController,
     required this.onAuthenticated,
   });
 
@@ -343,91 +345,129 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.minePro;
+    final isDark = widget.themeController?.isDark ?? p.isDark;
+
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              Color(0xFF0E1B24),
-              MineProColors.canvasDark,
-              Color(0xFF080F14),
-            ],
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-          ),
-        ),
-        child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 440),
-                child: Column(
-                  children: [
-                    const MineProLogo(size: 80, showGlow: true),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Mine Pro',
-                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.5,
-                            color: MineProColors.textPrimary,
-                          ),
-                    ),
-                    const SizedBox(height: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: MineProColors.brandGold.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: MineProColors.brandGold.withValues(alpha: 0.35),
-                        ),
-                      ),
-                      child: const Text(
-                        'Jaringan Profesional Pekerja Tambang',
-                        style: TextStyle(
-                          color: MineProColors.brandGoldSoft,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 22),
-                    Container(
-                      padding: const EdgeInsets.all(22),
-                      decoration: BoxDecoration(
-                        color: MineProColors.surfaceDark,
-                        borderRadius: BorderRadius.circular(22),
-                        border: Border.all(color: MineProColors.borderSubtle),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.35),
-                            blurRadius: 24,
-                            offset: const Offset(0, 12),
-                          ),
-                        ],
-                      ),
-                      child: _pendingVerifyEmail != null
-                          ? _buildVerifyView(context)
-                          : _isForgotPassword
-                              ? _buildForgotPasswordView(context)
-                              : _buildAuthForm(context),
-                    ),
-                  ],
-                ),
+      body: Stack(
+        children: [
+          // Top super-app curved gradient backdrop fading into theme canvas
+          Container(
+            height: 290,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [p.heroStart, p.heroMid, p.heroEnd],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: const BorderRadius.vertical(
+                bottom: Radius.elliptical(420, 46),
               ),
             ),
           ),
-        ),
+          SafeArea(
+            child: Stack(
+              children: [
+                if (widget.themeController != null)
+                  Positioned(
+                    top: 10,
+                    right: 14,
+                    child: Material(
+                      color: Colors.white.withValues(alpha: 0.18),
+                      shape: const CircleBorder(),
+                      child: IconButton(
+                        tooltip: isDark ? 'Mode Terang' : 'Mode Gelap',
+                        onPressed: () => widget.themeController!.toggle(),
+                        icon: Icon(
+                          isDark
+                              ? Icons.light_mode_rounded
+                              : Icons.dark_mode_rounded,
+                          color: p.heroText,
+                        ),
+                      ),
+                    ),
+                  ),
+                Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 24,
+                    ),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 440),
+                      child: Column(
+                        children: [
+                          const MineProLogo(size: 80, showGlow: true),
+                          const SizedBox(height: 14),
+                          Text(
+                            'Mine Pro',
+                            style: Theme.of(context)
+                                .textTheme
+                                .headlineMedium
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.5,
+                                  color: p.heroText,
+                                ),
+                          ),
+                          const SizedBox(height: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Text(
+                              'Jaringan Profesional Pekerja Tambang',
+                              style: TextStyle(
+                                color: p.heroText,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                          Container(
+                            padding: const EdgeInsets.all(22),
+                            decoration: BoxDecoration(
+                              color: p.surface,
+                              borderRadius: BorderRadius.circular(22),
+                              border: Border.all(color: p.border),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: p.cardShadow,
+                                  blurRadius: 24,
+                                  offset: const Offset(0, 12),
+                                ),
+                              ],
+                            ),
+                            child: _pendingVerifyEmail != null
+                                ? _buildVerifyView(context)
+                                : _isForgotPassword
+                                    ? _buildForgotPasswordView(context)
+                                    : _buildAuthForm(context),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildVerifyView(BuildContext context) {
+    final p = context.minePro;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -435,13 +475,13 @@ class _AuthScreenState extends State<AuthScreen> {
           child: Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: MineProColors.brandGold.withValues(alpha: 0.14),
+              color: p.accent.withValues(alpha: 0.14),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.mark_email_read_outlined,
               size: 40,
-              color: MineProColors.brandGold,
+              color: p.accentText,
             ),
           ),
         ),
@@ -457,8 +497,8 @@ class _AuthScreenState extends State<AuthScreen> {
         Text(
           'Masukkan kode 6 digit yang kami kirim ke\n$_pendingVerifyEmail',
           textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: MineProColors.textSecondary,
+          style: TextStyle(
+            color: p.textSecondary,
             fontSize: 13.5,
             height: 1.4,
           ),
@@ -493,12 +533,12 @@ class _AuthScreenState extends State<AuthScreen> {
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 14),
             child: _loading
-                ? const SizedBox(
+                ? SizedBox(
                     height: 18,
                     width: 18,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: MineProColors.canvasDark,
+                      color: p.onAccent,
                     ),
                   )
                 : const Text('Verifikasi & Masuk'),
@@ -543,6 +583,7 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Widget _buildForgotPasswordView(BuildContext context) {
+    final p = context.minePro;
     final isStep2 = _pendingResetEmail != null;
 
     return Column(
@@ -552,13 +593,13 @@ class _AuthScreenState extends State<AuthScreen> {
           child: Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: MineProColors.brandGold.withValues(alpha: 0.14),
+              color: p.accent.withValues(alpha: 0.14),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.lock_reset_rounded,
               size: 40,
-              color: MineProColors.brandGold,
+              color: p.accentText,
             ),
           ),
         ),
@@ -576,8 +617,8 @@ class _AuthScreenState extends State<AuthScreen> {
               ? 'Masukkan kode OTP 6 digit yang kami kirim ke\n$_pendingResetEmail'
               : 'Masukkan email terdaftar akun Mine Pro Anda untuk menerima kode verifikasi OTP.',
           textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: MineProColors.textSecondary,
+          style: TextStyle(
+            color: p.textSecondary,
             fontSize: 13.5,
             height: 1.4,
           ),
@@ -654,12 +695,12 @@ class _AuthScreenState extends State<AuthScreen> {
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 14),
             child: _loading
-                ? const SizedBox(
+                ? SizedBox(
                     height: 18,
                     width: 18,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: MineProColors.canvasDark,
+                      color: p.onAccent,
                     ),
                   )
                 : Text(
@@ -714,15 +755,16 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Widget _buildAuthForm(BuildContext context) {
+    final p = context.minePro;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
-            color: MineProColors.canvasDark,
+            color: p.cardElevated,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: MineProColors.borderSubtle),
+            border: Border.all(color: p.border),
           ),
           child: Row(
             children: [
@@ -781,10 +823,10 @@ class _AuthScreenState extends State<AuthScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          const Text(
+          Text(
             'Info Pekerjaan Tambang (Opsional)',
             style: TextStyle(
-              color: MineProColors.textSecondary,
+              color: p.textSecondary,
               fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
@@ -887,12 +929,12 @@ class _AuthScreenState extends State<AuthScreen> {
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 14),
             child: _loading
-                ? const SizedBox(
+                ? SizedBox(
                     height: 18,
                     width: 18,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: MineProColors.canvasDark,
+                      color: p.onAccent,
                     ),
                   )
                 : Text(_isRegister ? 'Daftar & Kirim OTP' : 'Masuk ke Mine Pro'),
@@ -916,13 +958,14 @@ class _SegmentButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.minePro;
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
-          color: selected ? MineProColors.brandGold : Colors.transparent,
+          color: selected ? p.accent : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Text(
@@ -931,9 +974,7 @@ class _SegmentButton extends StatelessWidget {
           style: TextStyle(
             fontWeight: FontWeight.w700,
             fontSize: 13.5,
-            color: selected
-                ? MineProColors.canvasDark
-                : MineProColors.textSecondary,
+            color: selected ? p.onAccent : p.textSecondary,
           ),
         ),
       ),
@@ -948,20 +989,22 @@ class _InfoBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.minePro;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: MineProColors.brandGold.withValues(alpha: 0.12),
+        color: p.accent.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: MineProColors.brandGold.withValues(alpha: 0.45),
+          color: p.accent.withValues(alpha: 0.45),
         ),
       ),
       child: Text(
         message,
-        style: const TextStyle(
-          color: MineProColors.brandGoldSoft,
+        style: TextStyle(
+          color: p.accentText,
           fontSize: 13,
+          fontWeight: FontWeight.w500,
         ),
       ),
     );
@@ -975,28 +1018,29 @@ class _ErrorBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.minePro;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: MineProColors.brandRed.withValues(alpha: 0.14),
+        color: p.danger.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: MineProColors.brandRed.withValues(alpha: 0.5),
+          color: p.danger.withValues(alpha: 0.45),
         ),
       ),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.error_outline_rounded,
             size: 18,
-            color: Color(0xFFFCA5A5),
+            color: p.danger,
           ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               message,
-              style: const TextStyle(
-                color: Color(0xFFFCA5A5),
+              style: TextStyle(
+                color: p.danger,
                 fontSize: 13,
               ),
             ),

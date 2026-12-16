@@ -11,11 +11,13 @@ import 'package:minepro_app/screens/profile_screen.dart';
 import 'package:minepro_app/services/api_client.dart';
 import 'package:minepro_app/services/chat_socket.dart';
 import 'package:minepro_app/services/push_service.dart';
+import 'package:minepro_app/theme/minepro_theme.dart';
 import 'package:minepro_app/widgets/minepro_message_toast.dart';
 
 class HomeShell extends StatefulWidget {
   final ApiClient api;
   final UserProfile currentUser;
+  final MineProThemeController? themeController;
   final Future<void> Function() onLogout;
   final void Function(UserProfile updated) onProfileUpdated;
 
@@ -23,6 +25,7 @@ class HomeShell extends StatefulWidget {
     super.key,
     required this.api,
     required this.currentUser,
+    this.themeController,
     required this.onLogout,
     required this.onProfileUpdated,
   });
@@ -230,12 +233,23 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.minePro;
     final pages = [
       FeedScreen(
         api: widget.api,
         currentUser: widget.currentUser,
         chatSocket: _chatSocket,
+        themeController: widget.themeController,
         onOpenExplore: () => setState(() => _tabIndex = 2),
+        onOpenChatTab: () {
+          setState(() => _tabIndex = 1);
+          _refreshUnreadCount();
+        },
+        onOpenBookmarksTab: () {
+          setState(() => _tabIndex = 3);
+          _refreshSignal.value++;
+        },
+        onOpenProfileTab: () => setState(() => _tabIndex = 4),
         onFriendshipsChanged: _bumpRefresh,
       ),
       ChatsScreen(
@@ -269,6 +283,7 @@ class _HomeShellState extends State<HomeShell> {
         api: widget.api,
         currentUser: widget.currentUser,
         chatSocket: _chatSocket,
+        themeController: widget.themeController,
         onLogout: () async {
           await _pushService.unregister();
           await widget.onLogout();
@@ -283,10 +298,17 @@ class _HomeShellState extends State<HomeShell> {
         children: pages,
       ),
       bottomNavigationBar: DecoratedBox(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           border: Border(
-            top: BorderSide(color: Color(0xFF263845)),
+            top: BorderSide(color: p.border),
           ),
+          boxShadow: [
+            BoxShadow(
+              color: p.cardShadow,
+              blurRadius: 12,
+              offset: const Offset(0, -3),
+            ),
+          ],
         ),
         child: NavigationBar(
           selectedIndex: _tabIndex,

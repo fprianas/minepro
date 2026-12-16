@@ -164,24 +164,27 @@ class _MineProDispatchBannerState extends State<_MineProDispatchBanner>
                 child: Container(
                   clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF1F2F3B), Color(0xFF101A21)],
+                    gradient: LinearGradient(
+                      colors: [
+                        context.minePro.toastBgStart,
+                        context.minePro.toastBgEnd,
+                      ],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
                     borderRadius: BorderRadius.circular(18),
                     border: Border.all(
-                      color: MineProColors.brandGold.withValues(alpha: 0.72),
+                      color: context.minePro.toastBorder,
                       width: 1.3,
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: MineProColors.brandGold.withValues(alpha: 0.24),
+                        color: MineProColors.brandGold.withValues(alpha: 0.22),
                         blurRadius: 18,
                         offset: const Offset(0, 6),
                       ),
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.55),
+                        color: context.minePro.cardShadow,
                         blurRadius: 16,
                         offset: const Offset(0, 8),
                       ),
@@ -197,7 +200,13 @@ class _MineProDispatchBannerState extends State<_MineProDispatchBanner>
                             // Safety hazard diagonal amber/obsidian stripe
                             SizedBox(
                               width: 7,
-                              child: CustomPaint(painter: _HazardStripePainter()),
+                              child: CustomPaint(
+                                painter: _HazardStripePainter(
+                                  stripeBg: context.minePro.isDark
+                                      ? const Color(0xFF091116)
+                                      : const Color(0xFF1E293B),
+                                ),
+                              ),
                             ),
                             Expanded(
                               child: Padding(
@@ -277,14 +286,15 @@ class _MineProDispatchBannerState extends State<_MineProDispatchBanner>
                                                           6,
                                                         ),
                                                   ),
-                                                  child: const Text(
+                                                  child: Text(
                                                     'PESAN MASUK',
                                                     maxLines: 1,
                                                     overflow:
                                                         TextOverflow.ellipsis,
                                                     style: TextStyle(
-                                                      color: MineProColors
-                                                          .brandGoldSoft,
+                                                      color: context
+                                                          .minePro
+                                                          .accentText,
                                                       fontSize: 9.5,
                                                       fontWeight:
                                                           FontWeight.w800,
@@ -303,8 +313,9 @@ class _MineProDispatchBannerState extends State<_MineProDispatchBanner>
                                                     maxLines: 1,
                                                     overflow:
                                                         TextOverflow.ellipsis,
-                                                    style: const TextStyle(
-                                                      color: MineProColors
+                                                    style: TextStyle(
+                                                      color: context
+                                                          .minePro
                                                           .textSecondary,
                                                       fontSize: 10.5,
                                                     ),
@@ -318,8 +329,9 @@ class _MineProDispatchBannerState extends State<_MineProDispatchBanner>
                                             widget.senderName,
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              color: MineProColors.textPrimary,
+                                            style: TextStyle(
+                                              color:
+                                                  context.minePro.textPrimary,
                                               fontWeight: FontWeight.w800,
                                               fontSize: 14,
                                             ),
@@ -329,8 +341,9 @@ class _MineProDispatchBannerState extends State<_MineProDispatchBanner>
                                             widget.previewText,
                                             maxLines: 2,
                                             overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              color: MineProColors.textSecondary,
+                                            style: TextStyle(
+                                              color:
+                                                  context.minePro.textSecondary,
                                               fontSize: 12.5,
                                               height: 1.25,
                                             ),
@@ -362,7 +375,8 @@ class _MineProDispatchBannerState extends State<_MineProDispatchBanner>
                                               style: TextStyle(
                                                 color: secs <= 1
                                                     ? MineProColors.brandRed
-                                                    : MineProColors
+                                                    : context
+                                                        .minePro
                                                         .textSecondary,
                                                 fontSize: 10.5,
                                                 fontWeight: FontWeight.w700,
@@ -381,10 +395,10 @@ class _MineProDispatchBannerState extends State<_MineProDispatchBanner>
                                             borderRadius:
                                                 BorderRadius.circular(20),
                                           ),
-                                          child: const Text(
+                                          child: Text(
                                             'Balas',
                                             style: TextStyle(
-                                              color: MineProColors.canvasDark,
+                                              color: context.minePro.onAccent,
                                               fontSize: 11.5,
                                               fontWeight: FontWeight.w800,
                                             ),
@@ -444,11 +458,15 @@ class _MineProDispatchBannerState extends State<_MineProDispatchBanner>
 }
 
 class _HazardStripePainter extends CustomPainter {
+  final Color stripeBg;
+
+  const _HazardStripePainter({required this.stripeBg});
+
   @override
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(
       Rect.fromLTWH(0, 0, size.width, size.height),
-      Paint()..color = MineProColors.canvasDark,
+      Paint()..color = stripeBg,
     );
     final stripePaint = Paint()..color = MineProColors.brandGold;
     const step = 12.0;
@@ -464,5 +482,6 @@ class _HazardStripePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _HazardStripePainter oldDelegate) =>
+      oldDelegate.stripeBg != stripeBg;
 }

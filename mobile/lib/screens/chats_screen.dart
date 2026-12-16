@@ -105,10 +105,10 @@ class _ChatsScreenState extends State<ChatsScreen> {
       body: Column(
         children: [
           Container(
-            decoration: const BoxDecoration(
-              color: MineProColors.surfaceDark,
+            decoration: BoxDecoration(
+              color: context.minePro.surface,
               border: Border(
-                bottom: BorderSide(color: MineProColors.borderSubtle),
+                bottom: BorderSide(color: context.minePro.border),
               ),
             ),
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
@@ -171,14 +171,14 @@ class _ChatsScreenState extends State<ChatsScreen> {
                               Container(
                                 padding: const EdgeInsets.all(14),
                                 decoration: BoxDecoration(
-                                  color: MineProColors.brandGold
+                                  color: context.minePro.accent
                                       .withValues(alpha: 0.14),
                                   shape: BoxShape.circle,
                                 ),
-                                child: const Icon(
+                                child: Icon(
                                   Icons.chat_bubble_outline_rounded,
                                   size: 38,
-                                  color: MineProColors.brandGold,
+                                  color: context.minePro.accentText,
                                 ),
                               ),
                               const SizedBox(height: 14),
@@ -190,11 +190,11 @@ class _ChatsScreenState extends State<ChatsScreen> {
                                 ),
                               ),
                               const SizedBox(height: 6),
-                              const Text(
+                              Text(
                                 'Fitur chat khusus untuk teman yang sudah saling menyetujui. Tambahkan teman dulu dari menu Teman.',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
-                                  color: MineProColors.textSecondary,
+                                  color: context.minePro.textSecondary,
                                   fontSize: 13,
                                   height: 1.4,
                                 ),
@@ -214,10 +214,10 @@ class _ChatsScreenState extends State<ChatsScreen> {
                 }
 
                 if (filtered.isEmpty) {
-                  return const Center(
+                  return Center(
                     child: Text(
                       'Tidak ada teman yang cocok.',
-                      style: TextStyle(color: MineProColors.textSecondary),
+                      style: TextStyle(color: context.minePro.textSecondary),
                     ),
                   );
                 }
@@ -268,8 +268,8 @@ class _ChatsScreenState extends State<ChatsScreen> {
                                 style: TextStyle(
                                   fontSize: 11.5,
                                   color: thread.unreadCount > 0
-                                      ? MineProColors.brandGold
-                                      : MineProColors.textSecondary,
+                                      ? context.minePro.accentText
+                                      : context.minePro.textSecondary,
                                   fontWeight: thread.unreadCount > 0
                                       ? FontWeight.w700
                                       : FontWeight.w400,
@@ -288,7 +288,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                                   size: 15,
                                   color: last.readAt != null
                                       ? MineProColors.readBlue
-                                      : MineProColors.textSecondary,
+                                      : context.minePro.textSecondary,
                                 ),
                                 const SizedBox(width: 4),
                               ],
@@ -299,8 +299,8 @@ class _ChatsScreenState extends State<ChatsScreen> {
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     color: thread.unreadCount > 0
-                                        ? MineProColors.textPrimary
-                                        : MineProColors.textSecondary,
+                                        ? context.minePro.textPrimary
+                                        : context.minePro.textSecondary,
                                     fontWeight: thread.unreadCount > 0
                                         ? FontWeight.w500
                                         : FontWeight.w400,
@@ -321,8 +321,8 @@ class _ChatsScreenState extends State<ChatsScreen> {
                                   ),
                                   child: Text(
                                     '${thread.unreadCount}',
-                                    style: const TextStyle(
-                                      color: MineProColors.canvasDark,
+                                    style: TextStyle(
+                                      color: context.minePro.onAccent,
                                       fontSize: 11,
                                       fontWeight: FontWeight.w800,
                                     ),

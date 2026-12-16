@@ -16,18 +16,39 @@ String formatRelativeTime(DateTime dt) {
   return '${dt.day}/${dt.month}/${dt.year}';
 }
 
-(String, Color, IconData) categoryMeta(String category) {
+(String, Color, IconData) categoryMeta(String category, [MineProPalette? p]) {
+  final isDark = p?.isDark ?? true;
   switch (category) {
     case 'safety_k3':
-      return ('Safety / K3', MineProColors.brandRed, Icons.health_and_safety_rounded);
+      return (
+        'Safety / K3',
+        isDark ? MineProColors.brandRed : const Color(0xFFDC2626),
+        Icons.health_and_safety_rounded,
+      );
     case 'heavy_equipment':
-      return ('Alat Berat', MineProColors.brandGold, Icons.precision_manufacturing_rounded);
+      return (
+        'Alat Berat',
+        p?.accentText ?? MineProColors.brandGold,
+        Icons.precision_manufacturing_rounded,
+      );
     case 'mining_ops':
-      return ('Mining Ops', const Color(0xFF14B8A6), Icons.terrain_rounded);
+      return (
+        'Mining Ops',
+        isDark ? const Color(0xFF14B8A6) : const Color(0xFF0F766E),
+        Icons.terrain_rounded,
+      );
     case 'career':
-      return ('Karier', const Color(0xFF38BDF8), Icons.work_outline_rounded);
+      return (
+        'Karier',
+        isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
+        Icons.work_outline_rounded,
+      );
     default:
-      return ('Diskusi', MineProColors.textSecondary, Icons.forum_outlined);
+      return (
+        'Diskusi',
+        p?.textSecondary ?? const Color(0xFF64748B),
+        Icons.forum_outlined,
+      );
   }
 }
 
@@ -55,7 +76,8 @@ class PostCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (catLabel, catColor, catIcon) = categoryMeta(post.category);
+    final p = context.minePro;
+    final (catLabel, catColor, catIcon) = categoryMeta(post.category, p);
     final isMine = post.author.id == currentUserId;
 
     return Card(
@@ -94,14 +116,14 @@ class PostCard extends StatelessWidget {
                                 ),
                               ),
                               if (post.author.isVerified)
-                                const WidgetSpan(
+                                WidgetSpan(
                                   alignment: PlaceholderAlignment.middle,
                                   child: Padding(
-                                    padding: EdgeInsets.only(left: 4),
+                                    padding: const EdgeInsets.only(left: 4),
                                     child: Icon(
                                       Icons.verified_rounded,
                                       size: 16,
-                                      color: MineProColors.brandGold,
+                                      color: p.accent,
                                     ),
                                   ),
                                 ),
@@ -121,8 +143,8 @@ class PostCard extends StatelessWidget {
                                     post.author.jobTitle,
                                   '${formatRelativeTime(post.createdAt)}${post.isEdited ? ' (diedit)' : ''}',
                                 ].join(' · '),
-                                style: const TextStyle(
-                                  color: MineProColors.textSecondary,
+                                style: TextStyle(
+                                  color: p.textSecondary,
                                   fontSize: 12,
                                 ),
                               ),
@@ -135,7 +157,7 @@ class PostCard extends StatelessWidget {
                                         ? Icons.public_rounded
                                         : Icons.group_rounded,
                                     size: 13,
-                                    color: MineProColors.textSecondary,
+                                    color: p.textSecondary,
                                   ),
                                 ),
                               ),
@@ -192,10 +214,10 @@ class PostCard extends StatelessWidget {
                         minWidth: 32,
                         minHeight: 32,
                       ),
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.more_vert_rounded,
                         size: 18,
-                        color: MineProColors.textSecondary,
+                        color: p.textSecondary,
                       ),
                       onSelected: (val) {
                         if (val == 'edit') onEdit?.call();
@@ -214,14 +236,14 @@ class PostCard extends StatelessWidget {
                             ),
                           ),
                         if (onDelete != null)
-                          const PopupMenuItem(
+                          PopupMenuItem(
                             value: 'delete',
                             child: Row(
                               children: [
                                 Icon(Icons.delete_outline_rounded,
-                                    size: 18, color: Colors.redAccent),
-                                SizedBox(width: 8),
-                                Text('Hapus postingan'),
+                                    size: 18, color: p.danger),
+                                const SizedBox(width: 8),
+                                const Text('Hapus postingan'),
                               ],
                             ),
                           ),
@@ -234,10 +256,10 @@ class PostCard extends StatelessWidget {
               const SizedBox(height: 8),
               Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.location_on_outlined,
                     size: 14,
-                    color: MineProColors.brandGold,
+                    color: p.accentText,
                   ),
                   const SizedBox(width: 4),
                   Expanded(
@@ -245,8 +267,8 @@ class PostCard extends StatelessWidget {
                       post.locationTag,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: MineProColors.brandGoldSoft,
+                      style: TextStyle(
+                        color: p.accentText,
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
                       ),
@@ -259,10 +281,10 @@ class PostCard extends StatelessWidget {
               const SizedBox(height: 11),
               Text(
                 post.content,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14.5,
                   height: 1.48,
-                  color: MineProColors.textPrimary,
+                  color: p.textPrimary,
                 ),
               ),
             ],
@@ -273,7 +295,7 @@ class PostCard extends StatelessWidget {
                 child: Container(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: MineProColors.borderSubtle),
+                    border: Border.all(color: p.border),
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(11),
@@ -285,18 +307,18 @@ class PostCard extends StatelessWidget {
                         loadingBuilder: (context, child, progress) {
                           if (progress == null) return child;
                           return Container(
-                            color: MineProColors.cardDark,
+                            color: p.cardElevated,
                             child: const Center(
                               child: CircularProgressIndicator(strokeWidth: 2),
                             ),
                           );
                         },
                         errorBuilder: (_, _, _) => Container(
-                          color: MineProColors.cardDark,
+                          color: p.cardElevated,
                           alignment: Alignment.center,
-                          child: const Text(
+                          child: Text(
                             'Gagal memuat gambar',
-                            style: TextStyle(color: MineProColors.textSecondary),
+                            style: TextStyle(color: p.textSecondary),
                           ),
                         ),
                       ),
@@ -316,7 +338,7 @@ class PostCard extends StatelessWidget {
                   label: '${post.likesCount}',
                   color: post.isLiked
                       ? MineProColors.brandRed
-                      : MineProColors.textSecondary,
+                      : p.textSecondary,
                   activeBg: post.isLiked
                       ? MineProColors.brandRed.withValues(alpha: 0.12)
                       : null,
@@ -326,7 +348,7 @@ class PostCard extends StatelessWidget {
                 _ActionChip(
                   icon: Icons.chat_bubble_outline_rounded,
                   label: '${post.commentsCount}',
-                  color: MineProColors.textSecondary,
+                  color: p.textSecondary,
                   onTap: onOpenComments,
                 ),
                 const Spacer(),
@@ -339,8 +361,8 @@ class PostCard extends StatelessWidget {
                         ? Icons.bookmark_rounded
                         : Icons.bookmark_border_rounded,
                     color: post.isBookmarked
-                        ? MineProColors.brandGold
-                        : MineProColors.textSecondary,
+                        ? p.accentText
+                        : p.textSecondary,
                     size: 21,
                   ),
                 ),
@@ -395,13 +417,14 @@ class _ActionChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.minePro;
     return InkWell(
       borderRadius: BorderRadius.circular(20),
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
         decoration: BoxDecoration(
-          color: activeBg ?? MineProColors.cardDark,
+          color: activeBg ?? p.cardElevated,
           borderRadius: BorderRadius.circular(20),
         ),
         child: Row(
@@ -434,9 +457,9 @@ Future<void> showCommentsSheet({
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: MineProColors.surfaceDark,
+    backgroundColor: context.minePro.surface,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
     ),
     builder: (ctx) => _CommentsSheet(
       api: api,
@@ -557,7 +580,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: MineProColors.borderSubtle,
+                color: context.minePro.border,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -576,11 +599,11 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                   : _error != null
                       ? Center(child: Text('Gagal memuat: $_error'))
                       : _comments.isEmpty
-                          ? const Center(
+                          ? Center(
                               child: Text(
                                 'Belum ada komentar. Mulai diskusi teknis!',
                                 style: TextStyle(
-                                  color: MineProColors.textSecondary,
+                                  color: context.minePro.textSecondary,
                                 ),
                               ),
                             )
@@ -613,8 +636,8 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                                       ),
                                       Text(
                                         formatRelativeTime(cm.createdAt),
-                                        style: const TextStyle(
-                                          color: MineProColors.textSecondary,
+                                        style: TextStyle(
+                                          color: context.minePro.textSecondary,
                                           fontSize: 11,
                                         ),
                                       ),
@@ -648,7 +671,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                 IconButton.filled(
                   style: IconButton.styleFrom(
                     backgroundColor: MineProColors.brandGold,
-                    foregroundColor: MineProColors.canvasDark,
+                    foregroundColor: context.minePro.onAccent,
                   ),
                   onPressed: _submitting ? null : _submitComment,
                   icon: const Icon(Icons.send_rounded),

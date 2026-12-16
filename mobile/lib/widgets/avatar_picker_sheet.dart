@@ -21,7 +21,7 @@ Future<String?> showAvatarPickerSheet(
   return showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: MineProColors.surfaceDark,
+    backgroundColor: context.minePro.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
     ),
@@ -138,7 +138,7 @@ class _AvatarPickerSheetState extends State<_AvatarPickerSheet> {
         ),
         child: CircleAvatar(
           radius: 54,
-          backgroundColor: MineProColors.canvasDark,
+          backgroundColor: context.minePro.surface,
           child: inner,
         ),
       ),
@@ -151,6 +151,7 @@ class _AvatarPickerSheetState extends State<_AvatarPickerSheet> {
     required Color selected,
     required ValueChanged<Color> onSelected,
   }) {
+    final p = context.minePro;
     final selectedLabel = options
         .where((o) => o.color.toARGB32() == selected.toARGB32())
         .map((o) => o.label)
@@ -172,8 +173,8 @@ class _AvatarPickerSheetState extends State<_AvatarPickerSheet> {
             if (selectedLabel != null)
               Text(
                 selectedLabel,
-                style: const TextStyle(
-                  color: MineProColors.brandGoldSoft,
+                style: TextStyle(
+                  color: p.accentText,
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
                 ),
@@ -199,16 +200,15 @@ class _AvatarPickerSheetState extends State<_AvatarPickerSheet> {
                       shape: BoxShape.circle,
                       border: Border.all(
                         color: opt.color.toARGB32() == selected.toARGB32()
-                            ? MineProColors.brandGold
-                            : MineProColors.borderSubtle,
+                            ? p.accent
+                            : p.border,
                         width:
                             opt.color.toARGB32() == selected.toARGB32() ? 3 : 1.5,
                       ),
                       boxShadow: opt.color.toARGB32() == selected.toARGB32()
                           ? [
                               BoxShadow(
-                                color: MineProColors.brandGold
-                                    .withValues(alpha: 0.4),
+                                color: p.accent.withValues(alpha: 0.4),
                                 blurRadius: 8,
                               ),
                             ]
@@ -251,7 +251,7 @@ class _AvatarPickerSheetState extends State<_AvatarPickerSheet> {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: MineProColors.borderSubtle,
+                  color: context.minePro.border,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -434,12 +434,12 @@ class _AvatarPickerSheetState extends State<_AvatarPickerSheet> {
                     ? null
                     : _savePhoto,
                 icon: _uploading
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 16,
                         height: 16,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: MineProColors.canvasDark,
+                          color: context.minePro.onAccent,
                         ),
                       )
                     : const Icon(Icons.cloud_upload_outlined, size: 18),
@@ -459,7 +459,7 @@ class _AvatarPickerSheetState extends State<_AvatarPickerSheet> {
               const SizedBox(height: 12),
               Text(
                 _error!,
-                style: const TextStyle(color: Colors.redAccent, fontSize: 13),
+                style: TextStyle(color: context.minePro.danger, fontSize: 13),
                 textAlign: TextAlign.center,
               ),
             ],
@@ -467,9 +467,9 @@ class _AvatarPickerSheetState extends State<_AvatarPickerSheet> {
               const SizedBox(height: 6),
               TextButton(
                 onPressed: _uploading ? null : () => Navigator.pop(context, ''),
-                child: const Text(
+                child: Text(
                   'Reset ke Inisial Nama',
-                  style: TextStyle(color: MineProColors.textSecondary),
+                  style: TextStyle(color: context.minePro.textSecondary),
                 ),
               ),
             ],

@@ -44,15 +44,18 @@ Future<bool> showPostComposerSheet({
   bool saving = false;
   String? errorMsg;
 
+  final p = context.minePro;
+
   final result = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: MineProColors.surfaceDark,
+    backgroundColor: p.surface,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
     ),
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setSheetState) {
+        final sheetPalette = ctx.minePro;
         final hasPhoto = selectedBytes != null || existingMediaUrl != null;
 
         return Padding(
@@ -72,7 +75,7 @@ Future<bool> showPostComposerSheet({
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: MineProColors.borderSubtle,
+                      color: sheetPalette.border,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -123,9 +126,9 @@ Future<bool> showPostComposerSheet({
                     visibility == 'friends'
                         ? 'Hanya Anda dan teman yang sudah disetujui yang bisa melihat'
                         : 'Dapat dilihat semua pengguna Mine Pro',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11.5,
-                      color: MineProColors.textSecondary,
+                      color: sheetPalette.textSecondary,
                     ),
                   ),
                   value: visibility == 'friends',
@@ -202,7 +205,7 @@ Future<bool> showPostComposerSheet({
                   const SizedBox(height: 8),
                   Text(
                     errorMsg!,
-                    style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+                    style: TextStyle(color: sheetPalette.danger, fontSize: 12),
                   ),
                 ],
                 const SizedBox(height: 16),
@@ -262,12 +265,12 @@ Future<bool> showPostComposerSheet({
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 13),
                     child: saving
-                        ? const SizedBox(
+                        ? SizedBox(
                             height: 18,
                             width: 18,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: MineProColors.canvasDark,
+                              color: sheetPalette.onAccent,
                             ),
                           )
                         : Text(isEdit ? 'Simpan Perubahan' : 'Posting Sekarang'),

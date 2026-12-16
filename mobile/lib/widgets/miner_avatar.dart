@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:minepro_app/theme/minepro_theme.dart';
 
 enum MinerGender { male, female, hijab }
 
@@ -223,7 +222,7 @@ class _MinerAvatarPainter extends CustomPainter {
       ..shader = const RadialGradient(
         center: Alignment(0, -0.15),
         radius: 0.9,
-        colors: [Color(0xFF283C4A), Color(0xFF131E26), MineProColors.canvasDark],
+        colors: [Color(0xFF283C4A), Color(0xFF131E26), Color(0xFF0B1116)],
       ).createShader(Rect.fromLTWH(0, 0, s, s));
     canvas.drawRect(Rect.fromLTWH(0, 0, s, s), bgPaint);
 
