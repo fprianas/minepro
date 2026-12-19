@@ -1442,26 +1442,61 @@ class _TaskLogsSheetState extends State<_TaskLogsSheet> {
                         ),
             ),
             const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _commentCtrl,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => _sendComment(),
-                    decoration: const InputDecoration(
-                      hintText: 'Tulis update atau arahan...',
-                      isDense: true,
-                    ),
+            if (widget.task.status == 'completed')
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: MineProColors.safetyGreen.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: MineProColors.safetyGreen.withValues(alpha: 0.4),
                   ),
                 ),
-                const SizedBox(width: 8),
-                IconButton.filled(
-                  onPressed: _submitting ? null : _sendComment,
-                  icon: const Icon(Icons.send_rounded),
+                child: const Row(
+                  children: [
+                    Icon(
+                      Icons.check_circle_outline_rounded,
+                      size: 18,
+                      color: MineProColors.safetyGreen,
+                    ),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Tugas sudah selesai dikerjakan — laporan ditutup (hanya pantau).',
+                        style: TextStyle(
+                          color: MineProColors.safetyGreen,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              )
+            else
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _commentCtrl,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => _sendComment(),
+                      decoration: const InputDecoration(
+                        hintText: 'Tulis update atau arahan...',
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    onPressed: _submitting ? null : _sendComment,
+                    icon: const Icon(Icons.send_rounded),
+                  ),
+                ],
+              ),
           ],
         ),
       ),

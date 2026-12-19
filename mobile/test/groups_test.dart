@@ -8,6 +8,14 @@ import 'package:minepro_app/theme/minepro_theme.dart';
 
 class _FakeGroupApiClient extends ApiClient {
   @override
+  Future<List<GroupTaskLog>> fetchGroupTaskLogs(
+    String groupId,
+    String taskId,
+  ) async {
+    return [];
+  }
+
+  @override
   Future<GroupDetailBundle> fetchGroupDetail(String groupId) async {
     final now = DateTime.now();
     return GroupDetailBundle(
@@ -21,8 +29,8 @@ class _FakeGroupApiClient extends ApiClient {
         myLevel: 1,
         membersCount: 3,
         openTasks: 1,
-        overdueTasks: 1,
-        completedTasks: 0,
+        overdueTasks: 0,
+        completedTasks: 1,
         failedTasks: 0,
         unreadAlerts: 1,
         createdAt: now,
@@ -110,7 +118,7 @@ class _FakeGroupApiClient extends ApiClient {
           deadlineDays: 3,
           dueAt: now.add(const Duration(days: 3)),
           recurrence: 'weekly',
-          status: 'pending',
+          status: 'completed',
           cycleNumber: 1,
           createdAt: now,
           updatedAt: now,
@@ -169,6 +177,26 @@ void main() {
 
       expect(find.text('Inspeksi Jalan Hauling Blok B'), findsOneWidget);
       expect(find.textContaining('Berulang: Mingguan'), findsOneWidget);
+
+      // Level 1 supervisor monitoring Level 2 must NOT see execution buttons
+      expect(find.text('Mulai'), findsNothing);
+      expect(find.text('Tidak Selesai'), findsNothing);
+
+      // Completed task history must lock/hide reply input box
+      await tester.ensureVisible(find.text('Histori'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Histori'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Tulis update atau arahan...'), findsNothing);
+      expect(
+        find.text(
+          'Tugas sudah selesai dikerjakan — laporan ditutup (hanya pantau).',
+        ),
+        findsOneWidget,
+      );
+      Navigator.of(tester.element(find.text('Inspeksi Jalan Hauling Blok B').last)).pop();
+      await tester.pumpAndSettle();
 
       await tester.tap(find.text('Notif'));
       await tester.pumpAndSettle();

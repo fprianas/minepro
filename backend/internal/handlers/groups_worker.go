@@ -21,6 +21,7 @@ func StartGroupTaskMonitor(ctx context.Context, db *pgxpool.Pool, fcm *push.FCMC
 
 	// Run one sweep shortly after startup, then every minute.
 	processOverdueTasks(ctx, db, fcm, hub)
+	rolloverRecurringTasks(ctx, db, fcm, hub)
 
 	for {
 		select {
@@ -28,7 +29,77 @@ func StartGroupTaskMonitor(ctx context.Context, db *pgxpool.Pool, fcm *push.FCMC
 			return
 		case <-ticker.C:
 			processOverdueTasks(ctx, db, fcm, hub)
+			rolloverRecurringTasks(ctx, db, fcm, hub)
 		}
+	}
+}
+
+func rolloverRecurringTasks(ctx context.Context, db *pgxpool.Pool, fcm *push.FCMClient, hub *chat.Hub) {
+	rows, err := db.Query(ctx, `
+		SELECT id, group_id, assignee_id, title, recurrence, recurrence_interval_days, deadline_days, cycle_number, next_cycle_at
+		FROM group_tasks
+		WHERE status = 'completed'
+		  AND recurrence <> 'none'
+		  AND next_cycle_at IS NOT NULL
+		  AND next_cycle_at <= NOW()
+	`)
+	if err != nil {
+		if ctx.Err() == nil {
+			log.Printf("group recurring rollover query error: %v", err)
+		}
+		return
+	}
+	defer rows.Close()
+
+	type rolloverItem struct {
+		ID           uuid.UUID
+		GroupID      uuid.UUID
+		AssigneeID   uuid.UUID
+		Title        string
+		Recurrence   string
+		IntervalDays int
+		DeadlineDays int
+		CycleNumber  int
+		NextCycleAt  time.Time
+	}
+	var items []rolloverItem
+	for rows.Next() {
+		var it rolloverItem
+		if err := rows.Scan(&it.ID, &it.GroupID, &it.AssigneeID, &it.Title, &it.Recurrence, &it.IntervalDays, &it.DeadlineDays, &it.CycleNumber, &it.NextCycleAt); err == nil {
+			items = append(items, it)
+		}
+	}
+
+	now := time.Now().UTC()
+	for _, it := range items {
+		nextDue := ComputeNextDueDate(now, &it.NextCycleAt, it.Recurrence, it.IntervalDays, it.DeadlineDays)
+		_, err := db.Exec(ctx, `
+			UPDATE group_tasks
+			SET status = 'pending',
+			    cycle_number = cycle_number + 1,
+			    due_at = $2,
+			    next_cycle_at = NULL,
+			    overdue_notified_at = NULL,
+			    updated_at = NOW()
+			WHERE id = $1 AND status = 'completed'
+		`, it.ID, nextDue)
+		if err != nil {
+			continue
+		}
+
+		_, _ = db.Exec(ctx, `
+			INSERT INTO group_task_logs (task_id, group_id, actor_id, event_type, note, cycle_number)
+			VALUES ($1, $2, $3, 'cycle_renewed', 'Siklus berulang baru dimulai otomatis', $4)
+		`, it.ID, it.GroupID, it.AssigneeID, it.CycleNumber+1)
+
+		var groupName string
+		_ = db.QueryRow(ctx, `SELECT name FROM monitoring_groups WHERE id = $1`, it.GroupID).Scan(&groupName)
+		notifyGroupUser(
+			ctx, db, fcm, hub, it.GroupID, &it.ID, it.AssigneeID, nil, "",
+			"task_assigned",
+			fmt.Sprintf("Siklus Baru · %s", groupName),
+			fmt.Sprintf("Tugas berulang \"%s\" masuk Siklus #%d.", it.Title, it.CycleNumber+1),
+		)
 	}
 }
 

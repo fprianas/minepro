@@ -610,8 +610,18 @@ func (h *GroupHandler) UpdateTaskStatus(c *gin.Context) {
 	}
 	parentMap := buildParentMap(members)
 	isSupervisor := IsSupervisorInTree(uid, task.AssigneeID, parentMap)
-	if task.AssigneeID != uid && !isSupervisor {
-		respondError(c, http.StatusForbidden, "Anda tidak berhak mengubah status tugas ini")
+	if nextStatus == "advance_cycle" {
+		if task.AssigneeID != uid && !isSupervisor {
+			respondError(c, http.StatusForbidden, "Anda tidak berhak membuka siklus baru tugas ini")
+			return
+		}
+	} else if task.AssigneeID != uid {
+		respondError(c, http.StatusForbidden, "hanya pelaksana tugas yang dapat mengubah status pengerjaan tugas ini")
+		return
+	}
+
+	if task.Status == "completed" && nextStatus != "advance_cycle" {
+		respondError(c, http.StatusConflict, "tugas sudah selesai dikerjakan")
 		return
 	}
 
@@ -652,38 +662,30 @@ func (h *GroupHandler) UpdateTaskStatus(c *gin.Context) {
 		notifEvent = "task_completed"
 		notifTitle = fmt.Sprintf("Tugas Selesai · %s", group.Name)
 
+		var nextCycleAt *time.Time
 		if task.Recurrence != "none" {
-			nextDue := ComputeNextDueDate(now, task.DueAt, task.Recurrence, task.RecurrenceIntervalDays, task.DeadlineDays)
-			if _, err := tx.Exec(c.Request.Context(), `
-				UPDATE group_tasks
-				SET status = 'pending',
-				    cycle_number = cycle_number + 1,
-				    due_at = $2,
-				    completed_at = NOW(),
-				    completion_note = $3,
-				    evidence_url = $4,
-				    overdue_notified_at = NULL,
-				    updated_at = NOW()
-				WHERE id = $1
-			`, taskID, nextDue, note, evidence); err != nil {
-				serverError(c, err)
-				return
+			if task.DueAt != nil && task.DueAt.After(now) {
+				d := task.DueAt.UTC()
+				nextCycleAt = &d
+			} else {
+				nextCycleAt = ComputeNextDueDate(now, nil, task.Recurrence, task.RecurrenceIntervalDays, task.DeadlineDays)
 			}
-			notifBody = fmt.Sprintf("%s menyelesaikan \"%s\" (Siklus #%d). Siklus #%d dijadwalkan ulang.", task.Assignee.FullName, task.Title, task.CycleNumber, task.CycleNumber+1)
+			notifBody = fmt.Sprintf("%s menyelesaikan \"%s\" (Siklus #%d).", task.Assignee.FullName, task.Title, task.CycleNumber)
 		} else {
-			if _, err := tx.Exec(c.Request.Context(), `
-				UPDATE group_tasks
-				SET status = 'completed',
-				    completed_at = NOW(),
-				    completion_note = $2,
-				    evidence_url = $3,
-				    updated_at = NOW()
-				WHERE id = $1
-			`, taskID, note, evidence); err != nil {
-				serverError(c, err)
-				return
-			}
 			notifBody = fmt.Sprintf("%s menyelesaikan tugas \"%s\".", task.Assignee.FullName, task.Title)
+		}
+		if _, err := tx.Exec(c.Request.Context(), `
+			UPDATE group_tasks
+			SET status = 'completed',
+			    completed_at = NOW(),
+			    completion_note = $2,
+			    evidence_url = $3,
+			    next_cycle_at = $4,
+			    updated_at = NOW()
+			WHERE id = $1
+		`, taskID, note, evidence, nextCycleAt); err != nil {
+			serverError(c, err)
+			return
 		}
 		if note != "" {
 			notifBody += " Catatan: " + note
@@ -882,6 +884,10 @@ func (h *GroupHandler) AddTaskComment(c *gin.Context) {
 	parentMap := buildParentMap(members)
 	if task.AssigneeID != uid && !IsSupervisorInTree(uid, task.AssigneeID, parentMap) {
 		respondError(c, http.StatusForbidden, "akses ditolak")
+		return
+	}
+	if task.Status == "completed" {
+		respondError(c, http.StatusConflict, "tugas sudah selesai dikerjakan dan tidak menerima balasan lagi")
 		return
 	}
 

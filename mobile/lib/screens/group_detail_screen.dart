@@ -802,10 +802,15 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
       _ => '',
     };
 
-    final canAct = task.assigneeId == widget.currentUser.id ||
-        bundle.group.myLevel == 1 ||
-        _collectSubtreeIds(widget.currentUser.id, bundle.members)
-            .contains(task.assigneeId);
+    final isAssignee = task.assigneeId == widget.currentUser.id;
+    final isSupervisor = !isAssignee &&
+        (bundle.group.myLevel == 1 ||
+            _collectSubtreeIds(widget.currentUser.id, bundle.members)
+                .contains(task.assigneeId));
+    final canAdvanceCycle =
+        (isAssignee || isSupervisor) &&
+        task.isRecurring &&
+        (task.status == 'not_completed' || task.status == 'overdue');
 
     return Card(
       child: InkWell(
@@ -974,13 +979,15 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                   ),
                 ),
               ],
-              if (canAct) ...[
+              if (isAssignee || isSupervisor) ...[
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 8,
                   runSpacing: 6,
                   children: [
-                    if (task.status == 'pending' || task.status == 'overdue')
+                    if (isAssignee &&
+                        (task.status == 'pending' ||
+                            task.status == 'overdue'))
                       OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
                           visualDensity: VisualDensity.compact,
@@ -996,7 +1003,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                         icon: const Icon(Icons.play_arrow_rounded, size: 17),
                         label: const Text('Mulai'),
                       ),
-                    if (task.status != 'completed')
+                    if (isAssignee && task.status != 'completed')
                       FilledButton.icon(
                         style: FilledButton.styleFrom(
                           visualDensity: VisualDensity.compact,
@@ -1020,7 +1027,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                               : 'Selesai',
                         ),
                       ),
-                    if (task.status != 'completed' &&
+                    if (isAssignee &&
+                        task.status != 'completed' &&
                         task.status != 'not_completed')
                       OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
@@ -1041,9 +1049,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                         icon: const Icon(Icons.report_problem_outlined, size: 16),
                         label: const Text('Tidak Selesai'),
                       ),
-                    if (task.isRecurring &&
-                        (task.status == 'not_completed' ||
-                            task.status == 'overdue'))
+                    if (canAdvanceCycle)
                       TextButton.icon(
                         style: TextButton.styleFrom(
                           visualDensity: VisualDensity.compact,
