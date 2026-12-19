@@ -807,8 +807,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
         (bundle.group.myLevel == 1 ||
             _collectSubtreeIds(widget.currentUser.id, bundle.members)
                 .contains(task.assigneeId));
-    final canAdvanceCycle =
-        (isAssignee || isSupervisor) &&
+    final canAdvanceCycle = isAssignee &&
         task.isRecurring &&
         (task.status == 'not_completed' || task.status == 'overdue');
 

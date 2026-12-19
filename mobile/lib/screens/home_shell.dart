@@ -8,6 +8,7 @@ import 'package:minepro_app/screens/chats_screen.dart';
 import 'package:minepro_app/screens/explore_screen.dart';
 import 'package:minepro_app/screens/feed_screen.dart';
 import 'package:minepro_app/screens/group_detail_screen.dart';
+import 'package:minepro_app/screens/groups_screen.dart';
 import 'package:minepro_app/screens/profile_screen.dart';
 import 'package:minepro_app/services/api_client.dart';
 import 'package:minepro_app/services/chat_socket.dart';
@@ -38,6 +39,7 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _tabIndex = 0;
   int _unreadChatCount = 0;
+  int _unreadGroupAlerts = 0;
   final ValueNotifier<int> _refreshSignal = ValueNotifier<int>(0);
   final _toastController = MineProMessageToastController();
   final Set<String> _notifiedMessageIds = {};
@@ -123,7 +125,7 @@ class _HomeShellState extends State<HomeShell> {
       return;
     }
     if (type == 'friend_request' || type == 'friend_accepted') {
-      setState(() => _tabIndex = 2);
+      setState(() => _tabIndex = 3);
       _bumpRefresh();
       return;
     }
@@ -143,7 +145,7 @@ class _HomeShellState extends State<HomeShell> {
     };
     if (groupTypes.contains(type)) {
       final groupId = (data['group_id'] ?? '').toString();
-      setState(() => _tabIndex = 1);
+      setState(() => _tabIndex = 2);
       _bumpRefresh();
       if (groupId.isNotEmpty) {
         Navigator.of(context).push(
@@ -297,14 +299,25 @@ class _HomeShellState extends State<HomeShell> {
         currentUser: widget.currentUser,
         chatSocket: _chatSocket,
         themeController: widget.themeController,
-        onOpenExplore: () => setState(() => _tabIndex = 2),
+        onOpenExplore: () => setState(() => _tabIndex = 3),
         onOpenChatTab: () {
           setState(() => _tabIndex = 1);
           _refreshUnreadCount();
         },
-        onOpenBookmarksTab: () {
-          setState(() => _tabIndex = 3);
+        onOpenGroupsTab: () {
+          setState(() => _tabIndex = 2);
           _refreshSignal.value++;
+        },
+        onOpenBookmarksTab: () {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => BookmarksScreen(
+                api: widget.api,
+                currentUser: widget.currentUser,
+                chatSocket: _chatSocket,
+              ),
+            ),
+          );
         },
         onOpenProfileTab: () => setState(() => _tabIndex = 4),
         onFriendshipsChanged: _bumpRefresh,
@@ -315,12 +328,23 @@ class _HomeShellState extends State<HomeShell> {
         currentUser: widget.currentUser,
         refreshSignal: _refreshSignal,
         onOpenFriendsTab: () {
-          setState(() => _tabIndex = 2);
+          setState(() => _tabIndex = 3);
           _bumpRefresh();
         },
         onUnreadChanged: (count) {
           if (mounted && count != _unreadChatCount) {
             setState(() => _unreadChatCount = count);
+          }
+        },
+      ),
+      GroupsScreen(
+        api: widget.api,
+        socket: _chatSocket,
+        currentUser: widget.currentUser,
+        refreshSignal: _refreshSignal,
+        onUnreadAlertsChanged: (count) {
+          if (mounted && count != _unreadGroupAlerts) {
+            setState(() => _unreadGroupAlerts = count);
           }
         },
       ),
@@ -330,11 +354,6 @@ class _HomeShellState extends State<HomeShell> {
         chatSocket: _chatSocket,
         refreshSignal: _refreshSignal,
         onFriendshipsChanged: _bumpRefresh,
-      ),
-      BookmarksScreen(
-        api: widget.api,
-        currentUser: widget.currentUser,
-        chatSocket: _chatSocket,
       ),
       ProfileScreen(
         api: widget.api,
@@ -393,15 +412,23 @@ class _HomeShellState extends State<HomeShell> {
               ),
               label: 'Chat',
             ),
+            NavigationDestination(
+              icon: Badge.count(
+                count: _unreadGroupAlerts,
+                isLabelVisible: _unreadGroupAlerts > 0,
+                child: const Icon(Icons.account_tree_outlined),
+              ),
+              selectedIcon: Badge.count(
+                count: _unreadGroupAlerts,
+                isLabelVisible: _unreadGroupAlerts > 0,
+                child: const Icon(Icons.account_tree_rounded),
+              ),
+              label: 'Grup',
+            ),
             const NavigationDestination(
               icon: Icon(Icons.group_outlined),
               selectedIcon: Icon(Icons.group_rounded),
               label: 'Teman',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.bookmark_border_rounded),
-              selectedIcon: Icon(Icons.bookmark_rounded),
-              label: 'Tersimpan',
             ),
             const NavigationDestination(
               icon: Icon(Icons.person_outline_rounded),

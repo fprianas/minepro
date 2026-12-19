@@ -19,6 +19,7 @@ class FeedScreen extends StatefulWidget {
   final MineProThemeController? themeController;
   final VoidCallback? onOpenExplore;
   final VoidCallback? onOpenChatTab;
+  final VoidCallback? onOpenGroupsTab;
   final VoidCallback? onOpenBookmarksTab;
   final VoidCallback? onOpenProfileTab;
   final VoidCallback? onFriendshipsChanged;
@@ -31,6 +32,7 @@ class FeedScreen extends StatefulWidget {
     this.themeController,
     this.onOpenExplore,
     this.onOpenChatTab,
+    this.onOpenGroupsTab,
     this.onOpenBookmarksTab,
     this.onOpenProfileTab,
     this.onFriendshipsChanged,
@@ -656,77 +658,92 @@ class _FeedScreenState extends State<FeedScreen> {
 
   Widget _buildCircularCategories(BuildContext context) {
     final p = context.minePro;
-    return SizedBox(
-      height: 92,
-      child: ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        scrollDirection: Axis.horizontal,
-        itemCount: _categories.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 14),
-        itemBuilder: (_, index) {
-          final cat = _categories[index];
-          final selected = _selectedCategory == cat.key;
-          return GestureDetector(
-            onTap: () {
-              if (_selectedCategory == cat.key) return;
-              _selectedCategory = cat.key;
-              _reload();
-            },
-            child: SizedBox(
-              width: 64,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    width: 54,
-                    height: 54,
-                    padding: selected ? const EdgeInsets.all(2.5) : EdgeInsets.zero,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: selected
-                          ? Border.all(color: p.accent, width: 2.2)
-                          : null,
-                      boxShadow: selected
-                          ? [
-                              BoxShadow(
-                                color: cat.gradient.first.withValues(alpha: 0.35),
-                                blurRadius: 10,
-                                offset: const Offset(0, 4),
-                              ),
-                            ]
-                          : null,
-                    ),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: LinearGradient(
-                          colors: cat.gradient,
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final slotWidth = ((constraints.maxWidth - 32) / 4).clamp(68.0, 120.0);
+        final circleSize = (slotWidth * 0.78).clamp(58.0, 72.0);
+        final iconSize = (circleSize * 0.44).clamp(24.0, 32.0);
+
+        return SizedBox(
+          height: circleSize + 30,
+          child: ListView.builder(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            scrollDirection: Axis.horizontal,
+            itemCount: _categories.length,
+            itemBuilder: (_, index) {
+              final cat = _categories[index];
+              final selected = _selectedCategory == cat.key;
+              return GestureDetector(
+                onTap: () {
+                  if (_selectedCategory == cat.key) return;
+                  _selectedCategory = cat.key;
+                  _reload();
+                },
+                child: SizedBox(
+                  width: slotWidth,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        width: circleSize,
+                        height: circleSize,
+                        padding: selected
+                            ? const EdgeInsets.all(2.5)
+                            : EdgeInsets.zero,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: selected
+                              ? Border.all(color: p.accent, width: 2.5)
+                              : null,
+                          boxShadow: selected
+                              ? [
+                                  BoxShadow(
+                                    color: cat.gradient.first
+                                        .withValues(alpha: 0.35),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ]
+                              : null,
+                        ),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: LinearGradient(
+                              colors: cat.gradient,
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                          ),
+                          child: Icon(
+                            cat.icon,
+                            color: Colors.white,
+                            size: iconSize,
+                          ),
                         ),
                       ),
-                      child: Icon(cat.icon, color: Colors.white, size: 24),
-                    ),
+                      const SizedBox(height: 6),
+                      Text(
+                        cat.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight:
+                              selected ? FontWeight.w800 : FontWeight.w600,
+                          color: selected ? p.accentText : p.textPrimary,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    cat.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                      color: selected ? p.accentText : p.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
+                ),
+              );
+            },
+          ),
+        );
+      },
     );
   }
 
@@ -734,43 +751,54 @@ class _FeedScreenState extends State<FeedScreen> {
     final p = context.minePro;
     final isDark = widget.themeController?.isDark ?? p.isDark;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: _SoftShortcutItem(
-              icon: Icons.add_a_photo_outlined,
-              label: 'Buat\nPost',
-              onTap: () => _openComposer(),
-            ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final slotWidth = ((constraints.maxWidth - 32) / 4).clamp(68.0, 120.0);
+        final circleSize = (slotWidth * 0.76).clamp(56.0, 68.0);
+
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _SoftShortcutItem(
+                  icon: Icons.account_tree_outlined,
+                  label: 'Grup\nKerja',
+                  circleSize: circleSize,
+                  onTap: widget.onOpenGroupsTab,
+                ),
+              ),
+              Expanded(
+                child: _SoftShortcutItem(
+                  icon: Icons.add_a_photo_outlined,
+                  label: 'Buat\nPost',
+                  circleSize: circleSize,
+                  onTap: () => _openComposer(),
+                ),
+              ),
+              Expanded(
+                child: _SoftShortcutItem(
+                  icon: Icons.bookmark_border_rounded,
+                  label: 'Post\nDisimpan',
+                  circleSize: circleSize,
+                  onTap: widget.onOpenBookmarksTab,
+                ),
+              ),
+              Expanded(
+                child: _SoftShortcutItem(
+                  icon: isDark
+                      ? Icons.light_mode_outlined
+                      : Icons.dark_mode_outlined,
+                  label: isDark ? 'Mode\nTerang' : 'Mode\nGelap',
+                  circleSize: circleSize,
+                  onTap: () => widget.themeController?.toggle(),
+                ),
+              ),
+            ],
           ),
-          Expanded(
-            child: _SoftShortcutItem(
-              icon: Icons.person_search_outlined,
-              label: 'Cari\nTeman',
-              onTap: widget.onOpenExplore,
-            ),
-          ),
-          Expanded(
-            child: _SoftShortcutItem(
-              icon: Icons.bookmark_border_rounded,
-              label: 'Post\nDisimpan',
-              onTap: widget.onOpenBookmarksTab,
-            ),
-          ),
-          Expanded(
-            child: _SoftShortcutItem(
-              icon: isDark
-                  ? Icons.light_mode_outlined
-                  : Icons.dark_mode_outlined,
-              label: isDark ? 'Mode\nTerang' : 'Mode\nGelap',
-              onTap: () => widget.themeController?.toggle(),
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -1162,17 +1190,20 @@ class _CardMiniAction extends StatelessWidget {
 class _SoftShortcutItem extends StatelessWidget {
   final IconData icon;
   final String label;
+  final double circleSize;
   final VoidCallback? onTap;
 
   const _SoftShortcutItem({
     required this.icon,
     required this.label,
+    this.circleSize = 62,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final p = context.minePro;
+    final iconSize = (circleSize * 0.44).clamp(24.0, 30.0);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
@@ -1182,8 +1213,8 @@ class _SoftShortcutItem extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 52,
-              height: 52,
+              width: circleSize,
+              height: circleSize,
               decoration: BoxDecoration(
                 color: p.softTileBg,
                 shape: BoxShape.circle,
@@ -1191,7 +1222,7 @@ class _SoftShortcutItem extends StatelessWidget {
                   color: p.border.withValues(alpha: 0.65),
                 ),
               ),
-              child: Icon(icon, color: p.softTileIcon, size: 24),
+              child: Icon(icon, color: p.softTileIcon, size: iconSize),
             ),
             const SizedBox(height: 6),
             Text(
