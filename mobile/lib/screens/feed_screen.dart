@@ -2,10 +2,13 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:minepro_app/models/models.dart';
+import 'package:minepro_app/screens/all_menus_screen.dart';
+import 'package:minepro_app/screens/group_detail_screen.dart';
 import 'package:minepro_app/screens/profile_screen.dart';
 import 'package:minepro_app/services/api_client.dart';
 import 'package:minepro_app/services/chat_socket.dart';
 import 'package:minepro_app/theme/minepro_theme.dart';
+import 'package:minepro_app/widgets/group_sheets.dart';
 import 'package:minepro_app/widgets/minepro_intro_card.dart';
 import 'package:minepro_app/widgets/minepro_logo.dart';
 import 'package:minepro_app/widgets/post_card.dart';
@@ -52,45 +55,6 @@ class _CategoryStyle {
 }
 
 class _FeedScreenState extends State<FeedScreen> {
-  static const _categories = <_CategoryStyle>[
-    _CategoryStyle(
-      '',
-      'Semua',
-      Icons.grid_view_rounded,
-      [Color(0xFF2563EB), Color(0xFF1E3A8A)],
-    ),
-    _CategoryStyle(
-      'safety_k3',
-      'Safety K3',
-      Icons.health_and_safety_rounded,
-      [Color(0xFFF97316), Color(0xFFDC2626)],
-    ),
-    _CategoryStyle(
-      'heavy_equipment',
-      'Alat Berat',
-      Icons.precision_manufacturing_rounded,
-      [Color(0xFFF59E0B), Color(0xFFD97706)],
-    ),
-    _CategoryStyle(
-      'mining_ops',
-      'Mining Ops',
-      Icons.terrain_rounded,
-      [Color(0xFF14B8A6), Color(0xFF0F766E)],
-    ),
-    _CategoryStyle(
-      'career',
-      'Karier',
-      Icons.work_outline_rounded,
-      [Color(0xFF0EA5E9), Color(0xFF4F46E5)],
-    ),
-    _CategoryStyle(
-      'general',
-      'Diskusi',
-      Icons.forum_outlined,
-      [Color(0xFF9333EA), Color(0xFFDB2777)],
-    ),
-  ];
-
   String _selectedCategory = '';
   bool _showIntro = true;
   bool _loading = true;
@@ -656,91 +620,178 @@ class _FeedScreenState extends State<FeedScreen> {
     );
   }
 
+  static const _primaryCategories = <_CategoryStyle>[
+    _CategoryStyle(
+      '',
+      'Semua',
+      Icons.grid_view_rounded,
+      [Color(0xFF2563EB), Color(0xFF1E3A8A)],
+    ),
+    _CategoryStyle(
+      'safety_k3',
+      'Safety K3',
+      Icons.health_and_safety_rounded,
+      [Color(0xFFF97316), Color(0xFFDC2626)],
+    ),
+    _CategoryStyle(
+      'heavy_equipment',
+      'Alat Berat',
+      Icons.precision_manufacturing_rounded,
+      [Color(0xFFF59E0B), Color(0xFFD97706)],
+    ),
+    _CategoryStyle(
+      'mining_ops',
+      'Mining Ops',
+      Icons.terrain_rounded,
+      [Color(0xFF14B8A6), Color(0xFF0F766E)],
+    ),
+  ];
+
+  void _openAllMenus() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => AllMenusScreen(
+          currentUser: widget.currentUser,
+          selectedCategory: _selectedCategory,
+          themeController: widget.themeController,
+          onSelectCategory: (cat) {
+            setState(() => _selectedCategory = cat);
+            _reload();
+          },
+          onOpenComposer: () => _openComposer(),
+          onOpenGroupsTab: widget.onOpenGroupsTab,
+          onOpenCreateGroup: () async {
+            final created =
+                await showCreateGroupSheet(context, api: widget.api);
+            if (created == null || !mounted) return;
+            await Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => GroupDetailScreen(
+                  api: widget.api,
+                  currentUser: widget.currentUser,
+                  groupId: created.id,
+                  chatSocket: widget.chatSocket,
+                ),
+              ),
+            );
+          },
+          onOpenChatTab: widget.onOpenChatTab,
+          onOpenExplore: widget.onOpenExplore,
+          onOpenBookmarksTab: widget.onOpenBookmarksTab,
+          onOpenProfileTab: widget.onOpenProfileTab,
+        ),
+      ),
+    );
+  }
+
+  String _categoryDisplayLabel(String cat) {
+    switch (cat) {
+      case 'safety_k3':
+        return 'Safety K3';
+      case 'heavy_equipment':
+        return 'Alat Berat';
+      case 'mining_ops':
+        return 'Mining Ops';
+      case 'career':
+        return 'Karier';
+      case 'general':
+        return 'Diskusi';
+      default:
+        return 'Semua';
+    }
+  }
+
   Widget _buildCircularCategories(BuildContext context) {
     final p = context.minePro;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final slotWidth = ((constraints.maxWidth - 32) / 4).clamp(68.0, 120.0);
+        final slotWidth = ((constraints.maxWidth - 32) / 4).clamp(62.0, 120.0);
         final circleSize = (slotWidth * 0.78).clamp(58.0, 72.0);
         final iconSize = (circleSize * 0.44).clamp(24.0, 32.0);
 
-        return SizedBox(
-          height: circleSize + 30,
-          child: ListView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            scrollDirection: Axis.horizontal,
-            itemCount: _categories.length,
-            itemBuilder: (_, index) {
-              final cat = _categories[index];
-              final selected = _selectedCategory == cat.key;
-              return GestureDetector(
-                onTap: () {
-                  if (_selectedCategory == cat.key) return;
-                  _selectedCategory = cat.key;
-                  _reload();
-                },
-                child: SizedBox(
-                  width: slotWidth,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        width: circleSize,
-                        height: circleSize,
-                        padding: selected
-                            ? const EdgeInsets.all(2.5)
-                            : EdgeInsets.zero,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: selected
-                              ? Border.all(color: p.accent, width: 2.5)
-                              : null,
-                          boxShadow: selected
-                              ? [
-                                  BoxShadow(
-                                    color: cat.gradient.first
-                                        .withValues(alpha: 0.35),
-                                    blurRadius: 10,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ]
-                              : null,
-                        ),
-                        child: Container(
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: _primaryCategories.map((cat) {
+              final isAllMenuButton = cat.key.isEmpty;
+              final selected = isAllMenuButton
+                  ? _selectedCategory.isEmpty
+                  : _selectedCategory == cat.key;
+              return Expanded(
+                child: GestureDetector(
+                  onTap: () {
+                    if (isAllMenuButton) {
+                      _openAllMenus();
+                      return;
+                    }
+                    final next = (_selectedCategory == cat.key) ? '' : cat.key;
+                    setState(() => _selectedCategory = next);
+                    _reload();
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          width: circleSize,
+                          height: circleSize,
+                          padding: selected
+                              ? const EdgeInsets.all(2.5)
+                              : EdgeInsets.zero,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            gradient: LinearGradient(
-                              colors: cat.gradient,
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
+                            border: selected
+                                ? Border.all(color: p.accent, width: 2.5)
+                                : null,
+                            boxShadow: selected
+                                ? [
+                                    BoxShadow(
+                                      color: cat.gradient.first
+                                          .withValues(alpha: 0.35),
+                                      blurRadius: 10,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ]
+                                : null,
+                          ),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: LinearGradient(
+                                colors: cat.gradient,
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                              ),
+                            ),
+                            child: Icon(
+                              cat.icon,
+                              color: Colors.white,
+                              size: iconSize,
                             ),
                           ),
-                          child: Icon(
-                            cat.icon,
-                            color: Colors.white,
-                            size: iconSize,
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          cat.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight:
+                                selected ? FontWeight.w800 : FontWeight.w600,
+                            color: selected ? p.accentText : p.textPrimary,
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        cat.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight:
-                              selected ? FontWeight.w800 : FontWeight.w600,
-                          color: selected ? p.accentText : p.textPrimary,
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               );
-            },
+            }).toList(),
           ),
         );
       },
@@ -753,8 +804,8 @@ class _FeedScreenState extends State<FeedScreen> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final slotWidth = ((constraints.maxWidth - 32) / 4).clamp(68.0, 120.0);
-        final circleSize = (slotWidth * 0.76).clamp(56.0, 68.0);
+        final slotWidth = ((constraints.maxWidth - 32) / 4).clamp(62.0, 120.0);
+        final circleSize = (slotWidth * 0.78).clamp(58.0, 72.0);
 
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -763,35 +814,41 @@ class _FeedScreenState extends State<FeedScreen> {
             children: [
               Expanded(
                 child: _SoftShortcutItem(
-                  icon: Icons.account_tree_outlined,
+                  icon: Icons.account_tree_rounded,
                   label: 'Grup\nKerja',
                   circleSize: circleSize,
+                  gradient: const [Color(0xFF10B981), Color(0xFF047857)],
                   onTap: widget.onOpenGroupsTab,
                 ),
               ),
               Expanded(
                 child: _SoftShortcutItem(
-                  icon: Icons.add_a_photo_outlined,
+                  icon: Icons.add_a_photo_rounded,
                   label: 'Buat\nPost',
                   circleSize: circleSize,
+                  gradient: const [Color(0xFFEC4899), Color(0xFFE11D48)],
                   onTap: () => _openComposer(),
                 ),
               ),
               Expanded(
                 child: _SoftShortcutItem(
-                  icon: Icons.bookmark_border_rounded,
+                  icon: Icons.bookmark_rounded,
                   label: 'Post\nDisimpan',
                   circleSize: circleSize,
+                  gradient: const [Color(0xFF8B5CF6), Color(0xFF4F46E5)],
                   onTap: widget.onOpenBookmarksTab,
                 ),
               ),
               Expanded(
                 child: _SoftShortcutItem(
                   icon: isDark
-                      ? Icons.light_mode_outlined
-                      : Icons.dark_mode_outlined,
+                      ? Icons.light_mode_rounded
+                      : Icons.dark_mode_rounded,
                   label: isDark ? 'Mode\nTerang' : 'Mode\nGelap',
                   circleSize: circleSize,
+                  gradient: isDark
+                      ? const [Color(0xFFF59E0B), Color(0xFFEA580C)]
+                      : const [Color(0xFF0284C7), Color(0xFF1E40AF)],
                   onTap: () => widget.themeController?.toggle(),
                 ),
               ),
@@ -815,17 +872,67 @@ class _FeedScreenState extends State<FeedScreen> {
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
       ),
-      body: RefreshIndicator(
-        onRefresh: () => _reload(silent: true),
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: 96),
-          children: [
-            _buildHeroAndHubCard(context),
-            const SizedBox(height: 16),
-            _buildCircularCategories(context),
-            const SizedBox(height: 10),
-            _buildQuickShortcutGrid(context),
-            const SizedBox(height: 16),
+      body: Column(
+        children: [
+          // Sticky Hero Header + Floating MinePro Card stays fixed while content scrolls
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _buildHeroAndHubCard(context),
+          ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: () => _reload(silent: true),
+              child: ListView(
+                padding: const EdgeInsets.only(top: 8, bottom: 96),
+                children: [
+                  _buildCircularCategories(context),
+                  const SizedBox(height: 12),
+                  _buildQuickShortcutGrid(context),
+                  const SizedBox(height: 14),
+                  if (_selectedCategory.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: p.accent.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: p.accent.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.filter_alt_outlined,
+                              size: 16,
+                              color: p.accentText,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Topik aktif: ${_categoryDisplayLabel(_selectedCategory)}',
+                                style: TextStyle(
+                                  color: p.accentText,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () {
+                                setState(() => _selectedCategory = '');
+                                _reload();
+                              },
+                              child: const Text('Reset'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
             if (_showIntro) ...[
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1073,6 +1180,9 @@ class _FeedScreenState extends State<FeedScreen> {
           ],
         ),
       ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1191,12 +1301,14 @@ class _SoftShortcutItem extends StatelessWidget {
   final IconData icon;
   final String label;
   final double circleSize;
+  final List<Color> gradient;
   final VoidCallback? onTap;
 
   const _SoftShortcutItem({
     required this.icon,
     required this.label,
     this.circleSize = 62,
+    required this.gradient,
     required this.onTap,
   });
 
@@ -1216,13 +1328,21 @@ class _SoftShortcutItem extends StatelessWidget {
               width: circleSize,
               height: circleSize,
               decoration: BoxDecoration(
-                color: p.softTileBg,
                 shape: BoxShape.circle,
-                border: Border.all(
-                  color: p.border.withValues(alpha: 0.65),
+                gradient: LinearGradient(
+                  colors: gradient,
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
                 ),
+                boxShadow: [
+                  BoxShadow(
+                    color: gradient.first.withValues(alpha: 0.28),
+                    blurRadius: 8,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
-              child: Icon(icon, color: p.softTileIcon, size: iconSize),
+              child: Icon(icon, color: Colors.white, size: iconSize),
             ),
             const SizedBox(height: 6),
             Text(

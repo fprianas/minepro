@@ -147,6 +147,8 @@ void main() {
       await tester.tap(find.text('Tutup'));
       await tester.pumpAndSettle();
 
+      final mineProTopBeforeScroll = tester.getTopLeft(find.text('MinePro')).dy;
+
       // Scroll through the rest of the feed in Dark Mode at 320px width
       await tester.scrollUntilVisible(
         find.text('P2H unit HD785 selesai pagi ini sebelum shift dimulai.'),
@@ -157,6 +159,31 @@ void main() {
         find.text('P2H unit HD785 selesai pagi ini sebelum shift dimulai.'),
         findsOneWidget,
       );
+      // Sticky MinePro card stays fixed at the exact same Y offset after scroll
+      expect(
+        tester.getTopLeft(find.text('MinePro')).dy,
+        equals(mineProTopBeforeScroll),
+      );
+
+      // Scroll back up to 'Semua', tap to open AllMenusScreen (max 4 per row), and pick 'Karier'
+      await tester.scrollUntilVisible(
+        find.text('Semua'),
+        -250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Semua'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Semua Menu MinePro'), findsOneWidget);
+      expect(find.text('Layanan & Fitur Tambang'), findsOneWidget);
+      expect(find.text('Kategori Topik Feed'), findsOneWidget);
+
+      await tester.scrollUntilVisible(find.text('Karier'), 200);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Karier'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Topik aktif: Karier'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
