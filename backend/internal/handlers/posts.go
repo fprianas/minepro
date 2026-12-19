@@ -98,7 +98,7 @@ func (h *PostHandler) ListFeed(c *gin.Context) {
 	rows, err := h.db.Query(c.Request.Context(), `
 		SELECT p.id, p.category, p.visibility, p.content, p.media_urls, p.location_tag,
 		       p.likes_count, p.comments_count, p.created_at, p.updated_at,
-		       u.id, u.username, u.full_name, u.avatar_url, u.job_title, u.company_name, u.site_location, u.is_verified,
+		       u.id, u.username, u.user_code, u.full_name, u.avatar_url, u.job_title, u.company_name, u.site_location, u.is_verified,
 		       COALESCE((SELECT TRUE FROM post_likes WHERE post_id = p.id AND user_id = $1), FALSE) AS is_liked,
 		       COALESCE((SELECT TRUE FROM post_bookmarks WHERE post_id = p.id AND user_id = $1), FALSE) AS is_bookmarked
 		FROM posts p
@@ -112,7 +112,7 @@ func (h *PostHandler) ListFeed(c *gin.Context) {
 		      )
 		  AND ($3 = '' OR p.category = $3)
 		  AND ($4 = '' OR u.username = $4)
-		  AND ($5 = '%%' OR p.content ILIKE $5 OR p.location_tag ILIKE $5 OR u.full_name ILIKE $5)
+		  AND ($5 = '%%' OR p.content ILIKE $5 OR p.location_tag ILIKE $5 OR u.full_name ILIKE $5 OR u.user_code ILIKE $5)
 		ORDER BY p.created_at DESC
 		LIMIT $6 OFFSET $7
 	`, viewerArg, feed, category, author, pattern, limit, offset)
@@ -543,7 +543,7 @@ func (h *PostHandler) ListBookmarks(c *gin.Context) {
 	rows, err := h.db.Query(c.Request.Context(), `
 		SELECT p.id, p.category, p.visibility, p.content, p.media_urls, p.location_tag,
 		       p.likes_count, p.comments_count, p.created_at, p.updated_at,
-		       u.id, u.username, u.full_name, u.avatar_url, u.job_title, u.company_name, u.site_location, u.is_verified,
+		       u.id, u.username, u.user_code, u.full_name, u.avatar_url, u.job_title, u.company_name, u.site_location, u.is_verified,
 		       COALESCE((SELECT TRUE FROM post_likes WHERE post_id = p.id AND user_id = $1), FALSE) AS is_liked,
 		       TRUE AS is_bookmarked
 		FROM post_bookmarks b
@@ -599,7 +599,7 @@ func (h *PostHandler) ListComments(c *gin.Context) {
 
 	rows, err := h.db.Query(c.Request.Context(), `
 		SELECT cm.id, cm.post_id, cm.content, cm.created_at,
-		       u.id, u.username, u.full_name, u.avatar_url, u.job_title, u.company_name, u.site_location, u.is_verified
+		       u.id, u.username, u.user_code, u.full_name, u.avatar_url, u.job_title, u.company_name, u.site_location, u.is_verified
 		FROM comments cm
 		JOIN users u ON u.id = cm.author_id
 		WHERE cm.post_id = $1
@@ -617,7 +617,7 @@ func (h *PostHandler) ListComments(c *gin.Context) {
 		var cm models.Comment
 		if err := rows.Scan(
 			&cm.ID, &cm.PostID, &cm.Content, &cm.CreatedAt,
-			&cm.Author.ID, &cm.Author.Username, &cm.Author.FullName, &cm.Author.AvatarURL,
+			&cm.Author.ID, &cm.Author.Username, &cm.Author.UserCode, &cm.Author.FullName, &cm.Author.AvatarURL,
 			&cm.Author.JobTitle, &cm.Author.CompanyName, &cm.Author.SiteLocation, &cm.Author.IsVerified,
 		); err != nil {
 			serverError(c, err)
@@ -704,13 +704,13 @@ func (h *PostHandler) CreateComment(c *gin.Context) {
 	var cm models.Comment
 	err = h.db.QueryRow(c.Request.Context(), `
 		SELECT cm.id, cm.post_id, cm.content, cm.created_at,
-		       u.id, u.username, u.full_name, u.avatar_url, u.job_title, u.company_name, u.site_location, u.is_verified
+		       u.id, u.username, u.user_code, u.full_name, u.avatar_url, u.job_title, u.company_name, u.site_location, u.is_verified
 		FROM comments cm
 		JOIN users u ON u.id = cm.author_id
 		WHERE cm.id = $1
 	`, commentID).Scan(
 		&cm.ID, &cm.PostID, &cm.Content, &cm.CreatedAt,
-		&cm.Author.ID, &cm.Author.Username, &cm.Author.FullName, &cm.Author.AvatarURL,
+		&cm.Author.ID, &cm.Author.Username, &cm.Author.UserCode, &cm.Author.FullName, &cm.Author.AvatarURL,
 		&cm.Author.JobTitle, &cm.Author.CompanyName, &cm.Author.SiteLocation, &cm.Author.IsVerified,
 	)
 	if err != nil {
@@ -779,7 +779,7 @@ func (h *PostHandler) fetchPostByID(ctx context.Context, postID uuid.UUID, viewe
 	err := h.db.QueryRow(ctx, `
 		SELECT p.id, p.category, p.visibility, p.content, p.media_urls, p.location_tag,
 		       p.likes_count, p.comments_count, p.created_at, p.updated_at,
-		       u.id, u.username, u.full_name, u.avatar_url, u.job_title, u.company_name, u.site_location, u.is_verified,
+		       u.id, u.username, u.user_code, u.full_name, u.avatar_url, u.job_title, u.company_name, u.site_location, u.is_verified,
 		       COALESCE((SELECT TRUE FROM post_likes WHERE post_id = p.id AND user_id = $2), FALSE) AS is_liked,
 		       COALESCE((SELECT TRUE FROM post_bookmarks WHERE post_id = p.id AND user_id = $2), FALSE) AS is_bookmarked
 		FROM posts p
@@ -788,7 +788,7 @@ func (h *PostHandler) fetchPostByID(ctx context.Context, postID uuid.UUID, viewe
 	`, postID, viewerArg).Scan(
 		&p.ID, &p.Category, &p.Visibility, &p.Content, &p.MediaURLs, &p.LocationTag,
 		&p.LikesCount, &p.CommentsCount, &p.CreatedAt, &p.UpdatedAt,
-		&p.Author.ID, &p.Author.Username, &p.Author.FullName, &p.Author.AvatarURL,
+		&p.Author.ID, &p.Author.Username, &p.Author.UserCode, &p.Author.FullName, &p.Author.AvatarURL,
 		&p.Author.JobTitle, &p.Author.CompanyName, &p.Author.SiteLocation, &p.Author.IsVerified,
 		&p.IsLiked, &p.IsBookmarked,
 	)
@@ -803,7 +803,7 @@ func scanPosts(rows pgx.Rows) ([]models.Post, error) {
 		if err := rows.Scan(
 			&p.ID, &p.Category, &p.Visibility, &p.Content, &p.MediaURLs, &p.LocationTag,
 			&p.LikesCount, &p.CommentsCount, &p.CreatedAt, &p.UpdatedAt,
-			&p.Author.ID, &p.Author.Username, &p.Author.FullName, &p.Author.AvatarURL,
+			&p.Author.ID, &p.Author.Username, &p.Author.UserCode, &p.Author.FullName, &p.Author.AvatarURL,
 			&p.Author.JobTitle, &p.Author.CompanyName, &p.Author.SiteLocation, &p.Author.IsVerified,
 			&p.IsLiked, &p.IsBookmarked,
 		); err != nil {

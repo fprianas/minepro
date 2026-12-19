@@ -271,6 +271,16 @@ class ApiClient {
     return UserProfile.fromJson(data['user'] as Map<String, dynamic>);
   }
 
+  Future<UserProfile> fetchUserByCode(String code) async {
+    final cleaned = code.trim().replaceFirst('#', '').toUpperCase();
+    final res = await http.get(
+      Uri.parse('${ApiConfig.baseUrl}/users/code/$cleaned'),
+      headers: _headers(jsonBody: false),
+    );
+    final data = _decodeResponse(res);
+    return UserProfile.fromJson(data['user'] as Map<String, dynamic>);
+  }
+
   Future<UserProfile> updateProfile({
     required String fullName,
     required String bio,

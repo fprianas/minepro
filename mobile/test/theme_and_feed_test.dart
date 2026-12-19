@@ -108,6 +108,7 @@ void main() {
               currentUser: const UserProfile(
                 id: 'u-1',
                 username: 'putu_ops',
+                userCode: 'K7M4P',
                 fullName: 'Putu Kambium',
                 jobTitle: 'Mine Engineer',
                 siteLocation: 'Site Kalimantan',
@@ -121,6 +122,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('PUTU KAMBIUM'), findsOneWidget);
+      expect(find.text('K7M4P'), findsWidgets);
       expect(find.text('MinePro'), findsOneWidget);
       expect(find.text('Safety K3'), findsOneWidget);
       expect(find.text('MinePro Hub  '), findsOneWidget);

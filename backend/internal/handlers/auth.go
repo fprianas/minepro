@@ -155,18 +155,24 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		return
 	}
 
+	userCode, err := generateUniqueUserCode(c.Request.Context(), tx)
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+
 	var u models.User
 	err = tx.QueryRow(c.Request.Context(), `
 		INSERT INTO users (
-			username, email, password_hash, full_name, job_title, company_name,
+			username, user_code, email, password_hash, full_name, job_title, company_name,
 			site_location, certifications, is_email_verified
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-		RETURNING id, username, email, full_name, bio, avatar_url, job_title, company_name,
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		RETURNING id, username, user_code, email, full_name, bio, avatar_url, job_title, company_name,
 		          site_location, certifications, account_tier, is_verified, created_at
-	`, req.Username, req.Email, hash, req.FullName, req.JobTitle, req.CompanyName,
+	`, req.Username, userCode, req.Email, hash, req.FullName, req.JobTitle, req.CompanyName,
 		req.SiteLocation, nonNilSlice(req.Certifications), !requireEmailVerify,
 	).Scan(
-		&u.ID, &u.Username, &u.Email, &u.FullName, &u.Bio, &u.AvatarURL,
+		&u.ID, &u.Username, &u.UserCode, &u.Email, &u.FullName, &u.Bio, &u.AvatarURL,
 		&u.JobTitle, &u.CompanyName, &u.SiteLocation, &u.Certifications,
 		&u.AccountTier, &u.IsVerified, &u.CreatedAt,
 	)
@@ -254,13 +260,13 @@ func (h *AuthHandler) VerifyEmail(c *gin.Context) {
 	var u models.User
 	var isEmailVerified bool
 	err := h.db.QueryRow(c.Request.Context(), `
-		SELECT id, username, email, full_name, bio, avatar_url, job_title,
+		SELECT id, username, user_code, email, full_name, bio, avatar_url, job_title,
 		       company_name, site_location, certifications, account_tier, is_verified,
 		       is_email_verified, created_at
 		FROM users
 		WHERE email = $1
 	`, email).Scan(
-		&u.ID, &u.Username, &u.Email, &u.FullName, &u.Bio, &u.AvatarURL,
+		&u.ID, &u.Username, &u.UserCode, &u.Email, &u.FullName, &u.Bio, &u.AvatarURL,
 		&u.JobTitle, &u.CompanyName, &u.SiteLocation, &u.Certifications,
 		&u.AccountTier, &u.IsVerified, &isEmailVerified, &u.CreatedAt,
 	)
@@ -717,13 +723,13 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	var passwordHash string
 	var isEmailVerified bool
 	err := h.db.QueryRow(c.Request.Context(), `
-		SELECT id, username, email, password_hash, full_name, bio, avatar_url, job_title,
+		SELECT id, username, user_code, email, password_hash, full_name, bio, avatar_url, job_title,
 		       company_name, site_location, certifications, account_tier, is_verified,
 		       is_email_verified, created_at
 		FROM users
 		WHERE email = $1 OR username = $1
 	`, identifier).Scan(
-		&u.ID, &u.Username, &u.Email, &passwordHash, &u.FullName, &u.Bio, &u.AvatarURL,
+		&u.ID, &u.Username, &u.UserCode, &u.Email, &passwordHash, &u.FullName, &u.Bio, &u.AvatarURL,
 		&u.JobTitle, &u.CompanyName, &u.SiteLocation, &u.Certifications,
 		&u.AccountTier, &u.IsVerified, &isEmailVerified, &u.CreatedAt,
 	)
@@ -784,7 +790,7 @@ func (h *AuthHandler) Me(c *gin.Context) {
 
 	var u models.User
 	err := h.db.QueryRow(c.Request.Context(), `
-		SELECT u.id, u.username, u.email, u.full_name, u.bio, u.avatar_url, u.job_title,
+		SELECT u.id, u.username, u.user_code, u.email, u.full_name, u.bio, u.avatar_url, u.job_title,
 		       u.company_name, u.site_location, u.certifications, u.account_tier, u.is_verified,
 		       (SELECT COUNT(*) FROM follows WHERE following_id = u.id) AS followers_count,
 		       (SELECT COUNT(*) FROM follows WHERE follower_id = u.id) AS following_count,
@@ -794,7 +800,7 @@ func (h *AuthHandler) Me(c *gin.Context) {
 		FROM users u
 		WHERE u.id = $1
 	`, uid).Scan(
-		&u.ID, &u.Username, &u.Email, &u.FullName, &u.Bio, &u.AvatarURL,
+		&u.ID, &u.Username, &u.UserCode, &u.Email, &u.FullName, &u.Bio, &u.AvatarURL,
 		&u.JobTitle, &u.CompanyName, &u.SiteLocation, &u.Certifications,
 		&u.AccountTier, &u.IsVerified,
 		&u.FollowersCount, &u.FollowingCount, &u.FriendsCount, &u.PostsCount, &u.CreatedAt,

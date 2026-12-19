@@ -1,6 +1,7 @@
 class UserProfile {
   final String id;
   final String username;
+  final String userCode;
   final String email;
   final String fullName;
   final String bio;
@@ -21,6 +22,7 @@ class UserProfile {
   const UserProfile({
     required this.id,
     required this.username,
+    this.userCode = '',
     this.email = '',
     required this.fullName,
     this.bio = '',
@@ -40,6 +42,7 @@ class UserProfile {
   });
 
   UserProfile copyWith({
+    String? userCode,
     String? fullName,
     String? bio,
     String? avatarUrl,
@@ -57,6 +60,7 @@ class UserProfile {
     return UserProfile(
       id: id,
       username: username,
+      userCode: userCode ?? this.userCode,
       email: email,
       fullName: fullName ?? this.fullName,
       bio: bio ?? this.bio,
@@ -80,6 +84,7 @@ class UserProfile {
     return UserProfile(
       id: (json['id'] ?? '').toString(),
       username: (json['username'] ?? '').toString(),
+      userCode: (json['user_code'] ?? '').toString(),
       email: (json['email'] ?? '').toString(),
       fullName: (json['full_name'] ?? '').toString(),
       bio: (json['bio'] ?? '').toString(),
@@ -131,6 +136,7 @@ class FriendRequestItem {
 class PostAuthor {
   final String id;
   final String username;
+  final String userCode;
   final String fullName;
   final String avatarUrl;
   final String jobTitle;
@@ -141,6 +147,7 @@ class PostAuthor {
   const PostAuthor({
     required this.id,
     required this.username,
+    this.userCode = '',
     required this.fullName,
     required this.avatarUrl,
     required this.jobTitle,
@@ -153,6 +160,7 @@ class PostAuthor {
     return PostAuthor(
       id: (json['id'] ?? '').toString(),
       username: (json['username'] ?? '').toString(),
+      userCode: (json['user_code'] ?? '').toString(),
       fullName: (json['full_name'] ?? '').toString(),
       avatarUrl: (json['avatar_url'] ?? '').toString(),
       jobTitle: (json['job_title'] ?? '').toString(),

@@ -49,6 +49,20 @@ const friendshipStatusExpr = `
 // GetByUsername returns a worker's public profile.
 func (h *UserHandler) GetByUsername(c *gin.Context) {
 	username := strings.ToLower(strings.TrimSpace(c.Param("username")))
+	h.getProfileByWhere(c, "u.username = $1", username)
+}
+
+// GetByCode returns a worker's public profile by their 5-character MinePro ID code.
+func (h *UserHandler) GetByCode(c *gin.Context) {
+	code := NormalizeUserCode(c.Param("code"))
+	if len(code) != UserCodeLength {
+		respondError(c, http.StatusBadRequest, "kode user harus 5 karakter huruf/angka")
+		return
+	}
+	h.getProfileByWhere(c, "u.user_code = $1", code)
+}
+
+func (h *UserHandler) getProfileByWhere(c *gin.Context, whereClause string, value string) {
 	viewerID, hasViewer := middleware.CurrentUserID(c)
 
 	var viewerArg any
@@ -58,7 +72,7 @@ func (h *UserHandler) GetByUsername(c *gin.Context) {
 
 	var u models.User
 	err := h.db.QueryRow(c.Request.Context(), `
-		SELECT u.id, u.username, u.full_name, u.bio, u.avatar_url, u.job_title,
+		SELECT u.id, u.username, u.user_code, u.full_name, u.bio, u.avatar_url, u.job_title,
 		       u.company_name, u.site_location, u.certifications, u.account_tier, u.is_verified,
 		       (SELECT COUNT(*) FROM follows WHERE following_id = u.id) AS followers_count,
 		       (SELECT COUNT(*) FROM follows WHERE follower_id = u.id) AS following_count,
@@ -68,9 +82,9 @@ func (h *UserHandler) GetByUsername(c *gin.Context) {
 		       `+friendshipStatusExpr+` AS friendship_status,
 		       u.created_at
 		FROM users u
-		WHERE u.username = $1
-	`, username, viewerArg).Scan(
-		&u.ID, &u.Username, &u.FullName, &u.Bio, &u.AvatarURL,
+		WHERE `+whereClause+`
+	`, value, viewerArg).Scan(
+		&u.ID, &u.Username, &u.UserCode, &u.FullName, &u.Bio, &u.AvatarURL,
 		&u.JobTitle, &u.CompanyName, &u.SiteLocation, &u.Certifications,
 		&u.AccountTier, &u.IsVerified,
 		&u.FollowersCount, &u.FollowingCount, &u.FriendsCount, &u.PostsCount,
@@ -125,10 +139,10 @@ func (h *UserHandler) UpdateMe(c *gin.Context) {
 		    certifications = COALESCE($8, certifications),
 		    updated_at     = NOW()
 		WHERE id = $1
-		RETURNING id, username, email, full_name, bio, avatar_url, job_title,
+		RETURNING id, username, user_code, email, full_name, bio, avatar_url, job_title,
 		          company_name, site_location, certifications, account_tier, is_verified, created_at
 	`, uid, req.FullName, req.Bio, req.AvatarURL, req.JobTitle, req.CompanyName, req.SiteLocation, certsArg).Scan(
-		&u.ID, &u.Username, &u.Email, &u.FullName, &u.Bio, &u.AvatarURL,
+		&u.ID, &u.Username, &u.UserCode, &u.Email, &u.FullName, &u.Bio, &u.AvatarURL,
 		&u.JobTitle, &u.CompanyName, &u.SiteLocation, &u.Certifications,
 		&u.AccountTier, &u.IsVerified, &u.CreatedAt,
 	)
@@ -153,8 +167,10 @@ func (h *UserHandler) SearchUsers(c *gin.Context) {
 	}
 
 	pattern := "%" + q + "%"
+	normalizedCode := NormalizeUserCode(q)
+	codePattern := "%" + normalizedCode + "%"
 	rows, err := h.db.Query(c.Request.Context(), `
-		SELECT u.id, u.username, u.full_name, u.bio, u.avatar_url, u.job_title,
+		SELECT u.id, u.username, u.user_code, u.full_name, u.bio, u.avatar_url, u.job_title,
 		       u.company_name, u.site_location, u.certifications, u.account_tier, u.is_verified,
 		       COALESCE((SELECT TRUE FROM follows WHERE follower_id = $4 AND following_id = u.id), FALSE) AS is_following,
 		       COALESCE((
@@ -173,14 +189,15 @@ func (h *UserHandler) SearchUsers(c *gin.Context) {
 		FROM users u
 		WHERE ($1 = '%%' OR
 		       u.username ILIKE $1 OR
+		       u.user_code ILIKE $5 OR
 		       u.full_name ILIKE $1 OR
 		       u.job_title ILIKE $1 OR
 		       u.company_name ILIKE $1 OR
 		       u.site_location ILIKE $1)
 		  AND ($4::uuid IS NULL OR u.id <> $4::uuid)
-		ORDER BY u.created_at DESC
+		ORDER BY (u.user_code = $6) DESC, u.created_at DESC
 		LIMIT $2 OFFSET $3
-	`, pattern, limit, offset, viewerArg)
+	`, pattern, limit, offset, viewerArg, codePattern, normalizedCode)
 	if err != nil {
 		serverError(c, err)
 		return
@@ -191,7 +208,7 @@ func (h *UserHandler) SearchUsers(c *gin.Context) {
 	for rows.Next() {
 		var u models.User
 		if err := rows.Scan(
-			&u.ID, &u.Username, &u.FullName, &u.Bio, &u.AvatarURL,
+			&u.ID, &u.Username, &u.UserCode, &u.FullName, &u.Bio, &u.AvatarURL,
 			&u.JobTitle, &u.CompanyName, &u.SiteLocation, &u.Certifications,
 			&u.AccountTier, &u.IsVerified, &u.IsFollowing, &u.FriendshipStatus, &u.CreatedAt,
 		); err != nil {

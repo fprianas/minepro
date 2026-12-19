@@ -83,7 +83,7 @@ func (h *ChatHandler) ListThreads(c *gin.Context) {
 	}
 
 	rows, err := h.db.Query(c.Request.Context(), `
-		SELECT u.id, u.username, u.full_name, u.bio, u.avatar_url, u.job_title,
+		SELECT u.id, u.username, u.user_code, u.full_name, u.bio, u.avatar_url, u.job_title,
 		       u.company_name, u.site_location, u.certifications, u.account_tier, u.is_verified, u.created_at,
 		       (SELECT COUNT(*) FROM chat_messages m2
 		        WHERE m2.sender_id = u.id AND m2.recipient_id = $1 AND m2.read_at IS NULL) AS unread_count,
@@ -120,7 +120,7 @@ func (h *ChatHandler) ListThreads(c *gin.Context) {
 		var lmReadAt, lmCreatedAt *time.Time
 
 		if err := rows.Scan(
-			&t.Friend.ID, &t.Friend.Username, &t.Friend.FullName, &t.Friend.Bio,
+			&t.Friend.ID, &t.Friend.Username, &t.Friend.UserCode, &t.Friend.FullName, &t.Friend.Bio,
 			&t.Friend.AvatarURL, &t.Friend.JobTitle, &t.Friend.CompanyName,
 			&t.Friend.SiteLocation, &t.Friend.Certifications, &t.Friend.AccountTier,
 			&t.Friend.IsVerified, &t.Friend.CreatedAt,
@@ -271,12 +271,12 @@ func (h *ChatHandler) SendMessage(c *gin.Context) {
 
 	var sender models.User
 	senderErr := h.db.QueryRow(c.Request.Context(), `
-		SELECT id, username, full_name, bio, avatar_url, job_title,
+		SELECT id, username, user_code, full_name, bio, avatar_url, job_title,
 		       company_name, site_location, certifications, account_tier, is_verified, created_at
 		FROM users
 		WHERE id = $1
 	`, uid).Scan(
-		&sender.ID, &sender.Username, &sender.FullName, &sender.Bio, &sender.AvatarURL,
+		&sender.ID, &sender.Username, &sender.UserCode, &sender.FullName, &sender.Bio, &sender.AvatarURL,
 		&sender.JobTitle, &sender.CompanyName, &sender.SiteLocation, &sender.Certifications,
 		&sender.AccountTier, &sender.IsVerified, &sender.CreatedAt,
 	)

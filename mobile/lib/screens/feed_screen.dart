@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:minepro_app/models/models.dart';
 import 'package:minepro_app/screens/profile_screen.dart';
@@ -363,19 +364,22 @@ class _FeedScreenState extends State<FeedScreen> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const MineProLogo(size: 22),
+                              const MineProLogo(size: 20),
                               const SizedBox(width: 6),
                               Text(
-                                'ID',
+                                widget.currentUser.userCode.isNotEmpty
+                                    ? widget.currentUser.userCode
+                                    : 'ID',
                                 style: TextStyle(
                                   color: p.heroText,
                                   fontWeight: FontWeight.w800,
-                                  fontSize: 12,
+                                  fontSize: 11.5,
+                                  letterSpacing: 0.6,
                                 ),
                               ),
                               Icon(
                                 Icons.keyboard_arrow_down_rounded,
-                                size: 16,
+                                size: 15,
                                 color: p.heroText,
                               ),
                             ],
@@ -548,6 +552,59 @@ class _FeedScreenState extends State<FeedScreen> {
                           ),
                         ),
                         const SizedBox(width: 8),
+                        if (widget.currentUser.userCode.isNotEmpty) ...[
+                          InkWell(
+                            onTap: () {
+                              Clipboard.setData(
+                                ClipboardData(
+                                  text: widget.currentUser.userCode,
+                                ),
+                              );
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Kode MinePro ${widget.currentUser.userCode} disalin',
+                                  ),
+                                ),
+                              );
+                            },
+                            borderRadius: BorderRadius.circular(20),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: p.accent.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: p.accent.withValues(alpha: 0.4),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    widget.currentUser.userCode,
+                                    style: TextStyle(
+                                      color: p.accentText,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 0.6,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Icon(
+                                    Icons.copy_rounded,
+                                    size: 12,
+                                    color: p.accentText,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
                         InkWell(
                           onTap: widget.onOpenProfileTab,
                           borderRadius: BorderRadius.circular(20),

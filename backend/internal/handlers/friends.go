@@ -35,7 +35,7 @@ func (h *FriendHandler) Suggestions(c *gin.Context) {
 	limit, offset := parsePagination(c, 15, 50)
 
 	rows, err := h.db.Query(c.Request.Context(), `
-		SELECT u.id, u.username, u.full_name, u.bio, u.avatar_url, u.job_title,
+		SELECT u.id, u.username, u.user_code, u.full_name, u.bio, u.avatar_url, u.job_title,
 		       u.company_name, u.site_location, u.certifications, u.account_tier,
 		       u.is_verified, u.created_at
 		FROM users u
@@ -63,7 +63,7 @@ func (h *FriendHandler) Suggestions(c *gin.Context) {
 	for rows.Next() {
 		var u models.User
 		if err := rows.Scan(
-			&u.ID, &u.Username, &u.FullName, &u.Bio, &u.AvatarURL,
+			&u.ID, &u.Username, &u.UserCode, &u.FullName, &u.Bio, &u.AvatarURL,
 			&u.JobTitle, &u.CompanyName, &u.SiteLocation, &u.Certifications,
 			&u.AccountTier, &u.IsVerified, &u.CreatedAt,
 		); err != nil {
@@ -92,7 +92,7 @@ func (h *FriendHandler) ListFriends(c *gin.Context) {
 	limit, offset := parsePagination(c, 50, 100)
 
 	rows, err := h.db.Query(c.Request.Context(), `
-		SELECT u.id, u.username, u.full_name, u.bio, u.avatar_url, u.job_title,
+		SELECT u.id, u.username, u.user_code, u.full_name, u.bio, u.avatar_url, u.job_title,
 		       u.company_name, u.site_location, u.certifications, u.account_tier,
 		       u.is_verified, u.created_at
 		FROM friendships f
@@ -115,7 +115,7 @@ func (h *FriendHandler) ListFriends(c *gin.Context) {
 	for rows.Next() {
 		var u models.User
 		if err := rows.Scan(
-			&u.ID, &u.Username, &u.FullName, &u.Bio, &u.AvatarURL,
+			&u.ID, &u.Username, &u.UserCode, &u.FullName, &u.Bio, &u.AvatarURL,
 			&u.JobTitle, &u.CompanyName, &u.SiteLocation, &u.Certifications,
 			&u.AccountTier, &u.IsVerified, &u.CreatedAt,
 		); err != nil {
@@ -146,7 +146,7 @@ func (h *FriendHandler) ListRequests(c *gin.Context) {
 		SELECT f.id,
 		       CASE WHEN f.addressee_id = $1 THEN 'incoming' ELSE 'outgoing' END AS direction,
 		       f.created_at,
-		       u.id, u.username, u.full_name, u.bio, u.avatar_url, u.job_title,
+		       u.id, u.username, u.user_code, u.full_name, u.bio, u.avatar_url, u.job_title,
 		       u.company_name, u.site_location, u.certifications, u.account_tier,
 		       u.is_verified, u.created_at
 		FROM friendships f
@@ -170,7 +170,7 @@ func (h *FriendHandler) ListRequests(c *gin.Context) {
 		var item models.FriendRequestItem
 		if err := rows.Scan(
 			&item.ID, &item.Direction, &item.CreatedAt,
-			&item.User.ID, &item.User.Username, &item.User.FullName, &item.User.Bio,
+			&item.User.ID, &item.User.Username, &item.User.UserCode, &item.User.FullName, &item.User.Bio,
 			&item.User.AvatarURL, &item.User.JobTitle, &item.User.CompanyName,
 			&item.User.SiteLocation, &item.User.Certifications, &item.User.AccountTier,
 			&item.User.IsVerified, &item.User.CreatedAt,

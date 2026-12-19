@@ -10,6 +10,7 @@ import (
 type User struct {
 	ID               uuid.UUID `json:"id"`
 	Username         string    `json:"username"`
+	UserCode         string    `json:"user_code"`
 	Email            string    `json:"email,omitempty"`
 	FullName         string    `json:"full_name"`
 	Bio              string    `json:"bio"`
@@ -41,6 +42,7 @@ type FriendRequestItem struct {
 type PostAuthor struct {
 	ID           uuid.UUID `json:"id"`
 	Username     string    `json:"username"`
+	UserCode     string    `json:"user_code"`
 	FullName     string    `json:"full_name"`
 	AvatarURL    string    `json:"avatar_url"`
 	JobTitle     string    `json:"job_title"`

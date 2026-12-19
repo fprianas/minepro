@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:minepro_app/models/models.dart';
 import 'package:minepro_app/screens/chat_room_screen.dart';
@@ -530,6 +531,75 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                               fontSize: 13,
                                             ),
                                           ),
+                                          if (user.userCode.isNotEmpty) ...[
+                                            const SizedBox(height: 5),
+                                            InkWell(
+                                              onTap: () {
+                                                Clipboard.setData(
+                                                  ClipboardData(
+                                                    text: user.userCode,
+                                                  ),
+                                                );
+                                                ScaffoldMessenger.of(context)
+                                                    .showSnackBar(
+                                                  SnackBar(
+                                                    content: Text(
+                                                      'Kode MinePro ${user.userCode} disalin',
+                                                    ),
+                                                  ),
+                                                );
+                                              },
+                                              borderRadius:
+                                                  BorderRadius.circular(20),
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 9,
+                                                  vertical: 3,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: p.accent.withValues(
+                                                    alpha: 0.14,
+                                                  ),
+                                                  borderRadius:
+                                                      BorderRadius.circular(20),
+                                                  border: Border.all(
+                                                    color: p.accent.withValues(
+                                                      alpha: 0.42,
+                                                    ),
+                                                  ),
+                                                ),
+                                                child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Icon(
+                                                      Icons.qr_code_2_rounded,
+                                                      size: 13,
+                                                      color: p.accentText,
+                                                    ),
+                                                    const SizedBox(width: 4),
+                                                    Text(
+                                                      'ID: ${user.userCode}',
+                                                      style: TextStyle(
+                                                        color: p.accentText,
+                                                        fontSize: 11.5,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        letterSpacing: 0.8,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 4),
+                                                    Icon(
+                                                      Icons.copy_rounded,
+                                                      size: 12,
+                                                      color: p.accentText,
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ],
                                         ],
                                       ),
                                     ),

@@ -53,6 +53,7 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool, rdb *redis.Client, st stora
 		{
 			users.GET("/search", middleware.OptionalAuth(cfg.JWTSecret), userHandler.SearchUsers)
 			users.PATCH("/me", middleware.RequireAuth(cfg.JWTSecret), userHandler.UpdateMe)
+			users.GET("/code/:code", middleware.OptionalAuth(cfg.JWTSecret), userHandler.GetByCode)
 			users.GET("/:username", middleware.OptionalAuth(cfg.JWTSecret), userHandler.GetByUsername)
 			users.POST("/:id/follow", middleware.RequireAuth(cfg.JWTSecret), userHandler.Follow)
 			users.DELETE("/:id/follow", middleware.RequireAuth(cfg.JWTSecret), userHandler.Unfollow)

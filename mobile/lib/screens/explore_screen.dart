@@ -110,7 +110,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     textInputAction: TextInputAction.search,
                     onSubmitted: (_) => _reloadAll(),
                     decoration: InputDecoration(
-                      hintText: 'Cari pekerja tambang (nama, jabatan, site)...',
+                      hintText:
+                          'Cari nama, @username, kode 5 digit, jabatan...',
                       prefixIcon: const Icon(Icons.search_rounded),
                       isDense: true,
                       suffixIcon: IconButton(
@@ -349,6 +350,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     Text(
                       [
                         '@${u.username}',
+                        if (u.userCode.isNotEmpty) 'ID: ${u.userCode}',
                         if (u.jobTitle.isNotEmpty) u.jobTitle,
                         if (u.companyName.isNotEmpty) u.companyName,
                         if (u.siteLocation.isNotEmpty) u.siteLocation,
