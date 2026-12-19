@@ -83,3 +83,42 @@ func TestTreeHierarchyChecks(t *testing.T) {
 		t.Fatalf("unexpected subtree for lvl2a: %v", sub)
 	}
 }
+
+func TestSummarizeGroupTasksCountsRecurringCompletedCycles(t *testing.T) {
+	assignee := uuid.New()
+	recurringTaskID := uuid.New()
+	oneShotCompletedID := uuid.New()
+
+	tasks := []models.GroupTask{
+		{
+			// Cycle #1 was completed earlier and task rolled over to Cycle #2 (pending)
+			ID:          recurringTaskID,
+			AssigneeID:  assignee,
+			Status:      "pending",
+			Recurrence:  "daily",
+			CycleNumber: 2,
+		},
+		{
+			// Currently completed task whose current cycle #1 is also logged
+			ID:          oneShotCompletedID,
+			AssigneeID:  assignee,
+			Status:      "completed",
+			Recurrence:  "none",
+			CycleNumber: 1,
+		},
+	}
+
+	completedCycles := map[uuid.UUID]map[int]bool{
+		recurringTaskID:    {1: true},
+		oneShotCompletedID: {1: true},
+	}
+
+	open, completed, failed, overdue, memberStats := SummarizeGroupTasks(tasks, completedCycles)
+	if open != 1 || completed != 2 || failed != 0 || overdue != 0 {
+		t.Fatalf("unexpected summary: open=%d completed=%d failed=%d overdue=%d", open, completed, failed, overdue)
+	}
+	st := memberStats[assignee]
+	if st[0] != 1 || st[1] != 2 || st[2] != 0 {
+		t.Fatalf("unexpected memberStats: %+v", st)
+	}
+}

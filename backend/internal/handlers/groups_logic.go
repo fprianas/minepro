@@ -163,3 +163,39 @@ func CollectAncestorIDs(userID uuid.UUID, parentMap map[uuid.UUID]*uuid.UUID) []
 	}
 	return ancestors
 }
+
+// SummarizeGroupTasks aggregates subtree task counters and per-assignee stats,
+// counting completed cycles recorded in group_task_logs so recurring tasks retain
+// completed cycle credit after advancing to the next cycle.
+func SummarizeGroupTasks(
+	tasks []models.GroupTask,
+	completedCycles map[uuid.UUID]map[int]bool,
+) (open, completed, failed, overdue int, memberStats map[uuid.UUID][3]int) {
+	memberStats = make(map[uuid.UUID][3]int)
+	for _, t := range tasks {
+		st := memberStats[t.AssigneeID]
+		switch t.Status {
+		case "pending", "in_progress":
+			st[0]++
+			open++
+		case "overdue":
+			st[2]++
+			overdue++
+		case "not_completed":
+			st[2]++
+			failed++
+		}
+
+		cycles := completedCycles[t.ID]
+		completedForTask := len(cycles)
+		if t.Status == "completed" && !cycles[t.CycleNumber] {
+			completedForTask++
+		}
+		if completedForTask > 0 {
+			st[1] += completedForTask
+			completed += completedForTask
+		}
+		memberStats[t.AssigneeID] = st
+	}
+	return open, completed, failed, overdue, memberStats
+}

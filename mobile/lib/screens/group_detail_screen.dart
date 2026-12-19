@@ -683,7 +683,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
             )
             .toList();
       case 'completed':
-        list = list.where((t) => t.status == 'completed').toList();
+        list = list
+            .where((t) => t.status == 'completed' || t.completedAt != null)
+            .toList();
     }
 
     String? filteredMemberName;

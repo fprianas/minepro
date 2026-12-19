@@ -189,18 +189,12 @@ func (h *GroupHandler) ListGroups(c *gin.Context) {
 		if err != nil {
 			continue
 		}
-		for _, t := range tasks {
-			switch t.Status {
-			case "pending", "in_progress":
-				groups[i].OpenTasks++
-			case "overdue":
-				groups[i].OverdueTasks++
-			case "completed":
-				groups[i].CompletedTasks++
-			case "not_completed":
-				groups[i].FailedTasks++
-			}
-		}
+		completedCycles, _ := h.fetchCompletedCyclesByTask(c.Request.Context(), groups[i].ID, tasks)
+		open, completed, failed, overdue, _ := SummarizeGroupTasks(tasks, completedCycles)
+		groups[i].OpenTasks = open
+		groups[i].CompletedTasks = completed
+		groups[i].FailedTasks = failed
+		groups[i].OverdueTasks = overdue
 	}
 
 	c.JSON(http.StatusOK, gin.H{"groups": groups})
@@ -242,26 +236,18 @@ func (h *GroupHandler) GetGroupDetail(c *gin.Context) {
 		return
 	}
 
-	// Attach per-member task counters (only populated for users visible in caller's subtree).
-	memberStats := make(map[uuid.UUID][3]int) // [open, completed, overdue/failed]
-	for _, t := range tasks {
-		st := memberStats[t.AssigneeID]
-		switch t.Status {
-		case "pending", "in_progress":
-			st[0]++
-			group.OpenTasks++
-		case "completed":
-			st[1]++
-			group.CompletedTasks++
-		case "overdue":
-			st[2]++
-			group.OverdueTasks++
-		case "not_completed":
-			st[2]++
-			group.FailedTasks++
-		}
-		memberStats[t.AssigneeID] = st
+	completedCycles, err := h.fetchCompletedCyclesByTask(c.Request.Context(), groupID, tasks)
+	if err != nil {
+		serverError(c, err)
+		return
 	}
+
+	// Attach per-member task counters (only populated for users visible in caller's subtree).
+	open, completed, failed, overdue, memberStats := SummarizeGroupTasks(tasks, completedCycles)
+	group.OpenTasks = open
+	group.CompletedTasks = completed
+	group.FailedTasks = failed
+	group.OverdueTasks = overdue
 	for i := range members {
 		if st, exists := memberStats[members[i].User.ID]; exists {
 			members[i].OpenTasks = st[0]

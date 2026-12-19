@@ -221,6 +221,42 @@ func (h *GroupHandler) fetchVisibleTasks(ctx context.Context, groupID uuid.UUID,
 	return tasks, rows.Err()
 }
 
+func (h *GroupHandler) fetchCompletedCyclesByTask(ctx context.Context, groupID uuid.UUID, tasks []models.GroupTask) (map[uuid.UUID]map[int]bool, error) {
+	result := make(map[uuid.UUID]map[int]bool, len(tasks))
+	if len(tasks) == 0 {
+		return result, nil
+	}
+	taskIDs := make([]uuid.UUID, 0, len(tasks))
+	for _, t := range tasks {
+		taskIDs = append(taskIDs, t.ID)
+	}
+	rows, err := h.db.Query(ctx, `
+		SELECT task_id, cycle_number
+		FROM group_task_logs
+		WHERE group_id = $1
+		  AND task_id = ANY($2)
+		  AND event_type = 'completed'
+		GROUP BY task_id, cycle_number
+	`, groupID, taskIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var tid uuid.UUID
+		var cycle int
+		if err := rows.Scan(&tid, &cycle); err != nil {
+			return nil, err
+		}
+		if result[tid] == nil {
+			result[tid] = make(map[int]bool)
+		}
+		result[tid][cycle] = true
+	}
+	return result, rows.Err()
+}
+
 func (h *GroupHandler) fetchTaskByID(ctx context.Context, taskID uuid.UUID) (models.GroupTask, error) {
 	row := h.db.QueryRow(ctx, `
 		SELECT t.id, t.group_id, t.assignee_id, t.assigner_id, t.title, t.description, t.priority,
