@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:minepro_app/models/models.dart';
 import 'package:minepro_app/screens/chat_room_screen.dart';
@@ -9,6 +8,7 @@ import 'package:minepro_app/widgets/avatar_picker_sheet.dart';
 import 'package:minepro_app/widgets/minepro_logo.dart';
 import 'package:minepro_app/widgets/post_card.dart';
 import 'package:minepro_app/widgets/post_composer_sheet.dart';
+import 'package:minepro_app/widgets/user_barcode_dialog.dart';
 
 class ProfileScreen extends StatefulWidget {
   final ApiClient api;
@@ -534,21 +534,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                           if (user.userCode.isNotEmpty) ...[
                                             const SizedBox(height: 5),
                                             InkWell(
-                                              onTap: () {
-                                                Clipboard.setData(
-                                                  ClipboardData(
-                                                    text: user.userCode,
-                                                  ),
-                                                );
-                                                ScaffoldMessenger.of(context)
-                                                    .showSnackBar(
-                                                  SnackBar(
-                                                    content: Text(
-                                                      'Kode MinePro ${user.userCode} disalin',
-                                                    ),
-                                                  ),
-                                                );
-                                              },
+                                              onTap: () =>
+                                                  showUserBarcodeDialog(
+                                                context,
+                                                user: user,
+                                              ),
                                               borderRadius:
                                                   BorderRadius.circular(20),
                                               child: Container(
@@ -575,7 +565,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                                   children: [
                                                     Icon(
                                                       Icons.qr_code_2_rounded,
-                                                      size: 13,
+                                                      size: 14,
                                                       color: p.accentText,
                                                     ),
                                                     const SizedBox(width: 4),
@@ -588,12 +578,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                                             FontWeight.w800,
                                                         letterSpacing: 0.8,
                                                       ),
-                                                    ),
-                                                    const SizedBox(width: 4),
-                                                    Icon(
-                                                      Icons.copy_rounded,
-                                                      size: 12,
-                                                      color: p.accentText,
                                                     ),
                                                   ],
                                                 ),

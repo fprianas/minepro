@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:minepro_app/models/models.dart';
 import 'package:minepro_app/screens/profile_screen.dart';
@@ -11,6 +10,7 @@ import 'package:minepro_app/widgets/minepro_intro_card.dart';
 import 'package:minepro_app/widgets/minepro_logo.dart';
 import 'package:minepro_app/widgets/post_card.dart';
 import 'package:minepro_app/widgets/post_composer_sheet.dart';
+import 'package:minepro_app/widgets/user_barcode_dialog.dart';
 
 class FeedScreen extends StatefulWidget {
   final ApiClient api;
@@ -351,7 +351,12 @@ class _FeedScreenState extends State<FeedScreen> {
                       color: Colors.white.withValues(alpha: 0.18),
                       borderRadius: BorderRadius.circular(24),
                       child: InkWell(
-                        onTap: widget.onOpenProfileTab,
+                        onTap: widget.currentUser.userCode.isNotEmpty
+                            ? () => showUserBarcodeDialog(
+                                  context,
+                                  user: widget.currentUser,
+                                )
+                            : widget.onOpenProfileTab,
                         borderRadius: BorderRadius.circular(24),
                         child: Container(
                           padding: const EdgeInsets.fromLTRB(5, 4, 10, 4),
@@ -377,8 +382,11 @@ class _FeedScreenState extends State<FeedScreen> {
                                   letterSpacing: 0.6,
                                 ),
                               ),
+                              const SizedBox(width: 3),
                               Icon(
-                                Icons.keyboard_arrow_down_rounded,
+                                widget.currentUser.userCode.isNotEmpty
+                                    ? Icons.qr_code_2_rounded
+                                    : Icons.keyboard_arrow_down_rounded,
                                 size: 15,
                                 color: p.heroText,
                               ),
@@ -554,20 +562,10 @@ class _FeedScreenState extends State<FeedScreen> {
                         const SizedBox(width: 8),
                         if (widget.currentUser.userCode.isNotEmpty) ...[
                           InkWell(
-                            onTap: () {
-                              Clipboard.setData(
-                                ClipboardData(
-                                  text: widget.currentUser.userCode,
-                                ),
-                              );
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Kode MinePro ${widget.currentUser.userCode} disalin',
-                                  ),
-                                ),
-                              );
-                            },
+                            onTap: () => showUserBarcodeDialog(
+                              context,
+                              user: widget.currentUser,
+                            ),
                             borderRadius: BorderRadius.circular(20),
                             child: Container(
                               padding: const EdgeInsets.symmetric(
@@ -584,6 +582,12 @@ class _FeedScreenState extends State<FeedScreen> {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
+                                  Icon(
+                                    Icons.qr_code_2_rounded,
+                                    size: 13,
+                                    color: p.accentText,
+                                  ),
+                                  const SizedBox(width: 4),
                                   Text(
                                     widget.currentUser.userCode,
                                     style: TextStyle(
@@ -592,12 +596,6 @@ class _FeedScreenState extends State<FeedScreen> {
                                       fontWeight: FontWeight.w800,
                                       letterSpacing: 0.6,
                                     ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Icon(
-                                    Icons.copy_rounded,
-                                    size: 12,
-                                    color: p.accentText,
                                   ),
                                 ],
                               ),

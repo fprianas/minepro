@@ -134,6 +134,19 @@ void main() {
       expect(themeController.isDark, isTrue);
       expect(find.byTooltip('Ubah ke Mode Terang'), findsOneWidget);
 
+      // Tap user code pill to open QR Code & Barcode dialog
+      await tester.tap(find.text('K7M4P').first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('QR Code'), findsOneWidget);
+      expect(find.text('Barcode'), findsOneWidget);
+      expect(find.text('K 7 M 4 P'), findsOneWidget);
+
+      await tester.tap(find.text('Barcode'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tutup'));
+      await tester.pumpAndSettle();
+
       // Scroll through the rest of the feed in Dark Mode at 320px width
       await tester.scrollUntilVisible(
         find.text('P2H unit HD785 selesai pagi ini sebelum shift dimulai.'),
