@@ -725,6 +725,14 @@ class ApiClient {
     );
   }
 
+  Future<void> deleteGroup(String groupId) async {
+    final res = await http.delete(
+      Uri.parse('${ApiConfig.baseUrl}/groups/$groupId'),
+      headers: _headers(jsonBody: false),
+    );
+    _decodeResponse(res);
+  }
+
   Future<void> addGroupMember(
     String groupId, {
     String userId = '',

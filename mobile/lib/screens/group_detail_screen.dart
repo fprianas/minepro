@@ -184,6 +184,46 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
     }
   }
 
+  Future<void> _handleDeleteGroup(GroupDetailBundle bundle) async {
+    final p = context.minePro;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Grup Monitoring?'),
+        content: Text(
+          'Grup "${bundle.group.name}" beserta seluruh struktur anggota, job desk, dan riwayat notifikasinya akan dihapus permanen.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: p.danger,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus Grup'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    try {
+      await widget.api.deleteGroup(bundle.group.id);
+      if (mounted) {
+        Navigator.of(context).pop(true);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal menghapus grup: $e')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.minePro;
@@ -204,6 +244,33 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
             onPressed: _reload,
             icon: const Icon(Icons.refresh_rounded),
           ),
+          if (bundle != null && bundle.group.creatorId == widget.currentUser.id)
+            PopupMenuButton<String>(
+              tooltip: 'Opsi grup',
+              onSelected: (value) {
+                if (value == 'delete') {
+                  _handleDeleteGroup(bundle);
+                }
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem<String>(
+                  value: 'delete',
+                  child: Row(
+                    children: [
+                      Icon(Icons.delete_outline_rounded, size: 19, color: p.danger),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Hapus Grup',
+                        style: TextStyle(
+                          color: p.danger,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
         ],
       ),
       body: _loading

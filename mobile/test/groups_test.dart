@@ -7,6 +7,13 @@ import 'package:minepro_app/services/api_client.dart';
 import 'package:minepro_app/theme/minepro_theme.dart';
 
 class _FakeGroupApiClient extends ApiClient {
+  bool deleted = false;
+
+  @override
+  Future<void> deleteGroup(String groupId) async {
+    deleted = true;
+  }
+
   @override
   Future<List<GroupTaskLog>> fetchGroupTaskLogs(
     String groupId,
@@ -202,6 +209,16 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Tugas Terlambat · Operasional Pit A'), findsOneWidget);
+
+      // Creator (Level 1) can open Hapus Grup menu and confirm deletion
+      await tester.tap(find.byTooltip('Opsi grup'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hapus Grup'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hapus Grup Monitoring?'), findsOneWidget);
+      await tester.tap(find.text('Batal'));
+      await tester.pumpAndSettle();
+
       expect(tester.takeException(), isNull);
     },
   );

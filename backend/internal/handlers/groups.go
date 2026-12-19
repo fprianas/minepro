@@ -929,3 +929,38 @@ func (h *GroupHandler) MarkNotificationsRead(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{"marked": true})
 }
+
+// DeleteGroup deletes an entire monitoring group (creator / Level 1 only).
+func (h *GroupHandler) DeleteGroup(c *gin.Context) {
+	uid, ok := middleware.CurrentUserID(c)
+	if !ok {
+		respondError(c, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	groupID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		respondError(c, http.StatusBadRequest, "invalid group id")
+		return
+	}
+
+	group, _, err := h.fetchGroupForUser(c.Request.Context(), groupID, uid)
+	if err != nil {
+		if isNotFound(err) {
+			respondError(c, http.StatusNotFound, "grup tidak ditemukan atau Anda bukan anggota")
+			return
+		}
+		serverError(c, err)
+		return
+	}
+	if group.CreatorID != uid {
+		respondError(c, http.StatusForbidden, "hanya pembuat grup (Level 1) yang dapat menghapus grup")
+		return
+	}
+
+	if _, err := h.db.Exec(c.Request.Context(), `DELETE FROM monitoring_groups WHERE id = $1`, groupID); err != nil {
+		serverError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"deleted": true})
+}

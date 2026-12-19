@@ -109,6 +109,7 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool, rdb *redis.Client, st stora
 			groups.GET("", groupHandler.ListGroups)
 			groups.POST("", groupHandler.CreateGroup)
 			groups.GET("/:id", groupHandler.GetGroupDetail)
+			groups.DELETE("/:id", groupHandler.DeleteGroup)
 			groups.POST("/:id/members", groupHandler.AddMember)
 			groups.DELETE("/:id/members/:userId", groupHandler.RemoveMember)
 			groups.POST("/:id/tasks", groupHandler.CreateTask)
