@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:minepro_app/config/api_config.dart';
+import 'package:minepro_app/models/group_models.dart';
 import 'package:minepro_app/models/models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -661,6 +662,190 @@ class ApiClient {
       Uri.parse('${ApiConfig.baseUrl}/notifications/tokens'),
       headers: _headers(),
       body: jsonEncode({'token': token}),
+    );
+    _decodeResponse(res);
+  }
+
+  // Hierarchical Monitoring Groups & Job Desks
+  Future<List<MonitoringGroup>> fetchGroups() async {
+    final res = await http.get(
+      Uri.parse('${ApiConfig.baseUrl}/groups'),
+      headers: _headers(jsonBody: false),
+    );
+    final data = _decodeResponse(res);
+    final list = data['groups'] as List<dynamic>? ?? const [];
+    return list
+        .cast<Map<String, dynamic>>()
+        .map(MonitoringGroup.fromJson)
+        .toList();
+  }
+
+  Future<MonitoringGroup> createGroup({
+    required String name,
+    String description = '',
+    String siteLocation = '',
+    required int maxLevels,
+    String roleTitle = '',
+  }) async {
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/groups'),
+      headers: _headers(),
+      body: jsonEncode({
+        'name': name,
+        'description': description,
+        'site_location': siteLocation,
+        'max_levels': maxLevels,
+        'role_title': roleTitle,
+      }),
+    );
+    final data = _decodeResponse(res);
+    return MonitoringGroup.fromJson(data['group'] as Map<String, dynamic>);
+  }
+
+  Future<GroupDetailBundle> fetchGroupDetail(String groupId) async {
+    final res = await http.get(
+      Uri.parse('${ApiConfig.baseUrl}/groups/$groupId'),
+      headers: _headers(jsonBody: false),
+    );
+    final data = _decodeResponse(res);
+    return GroupDetailBundle(
+      group: MonitoringGroup.fromJson(data['group'] as Map<String, dynamic>),
+      members: (data['members'] as List<dynamic>? ?? const [])
+          .cast<Map<String, dynamic>>()
+          .map(GroupMember.fromJson)
+          .toList(),
+      tasks: (data['tasks'] as List<dynamic>? ?? const [])
+          .cast<Map<String, dynamic>>()
+          .map(GroupTask.fromJson)
+          .toList(),
+      notifications: (data['notifications'] as List<dynamic>? ?? const [])
+          .cast<Map<String, dynamic>>()
+          .map(GroupNotificationItem.fromJson)
+          .toList(),
+    );
+  }
+
+  Future<void> addGroupMember(
+    String groupId, {
+    String userId = '',
+    String username = '',
+    String userCode = '',
+    String roleTitle = '',
+    Map<String, dynamic>? initialTask,
+  }) async {
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/groups/$groupId/members'),
+      headers: _headers(),
+      body: jsonEncode({
+        if (userId.isNotEmpty) 'user_id': userId,
+        if (username.isNotEmpty) 'username': username,
+        if (userCode.isNotEmpty) 'user_code': userCode,
+        'role_title': roleTitle,
+        'initial_task': ?initialTask,
+      }),
+    );
+    _decodeResponse(res);
+  }
+
+  Future<void> removeGroupMember(
+    String groupId,
+    String userId, {
+    bool cascade = false,
+  }) async {
+    final uri = Uri.parse('${ApiConfig.baseUrl}/groups/$groupId/members/$userId')
+        .replace(queryParameters: {if (cascade) 'cascade': 'true'});
+    final res = await http.delete(uri, headers: _headers(jsonBody: false));
+    _decodeResponse(res);
+  }
+
+  Future<GroupTask> createGroupTask(
+    String groupId, {
+    required String assigneeId,
+    required String title,
+    String description = '',
+    String priority = 'normal',
+    String deadlineType = 'relative',
+    int deadlineDays = 3,
+    String dueAtIso = '',
+    String recurrence = 'none',
+    int recurrenceIntervalDays = 0,
+  }) async {
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/groups/$groupId/tasks'),
+      headers: _headers(),
+      body: jsonEncode({
+        'assignee_id': assigneeId,
+        'title': title,
+        'description': description,
+        'priority': priority,
+        'deadline_type': deadlineType,
+        'deadline_days': deadlineDays,
+        if (dueAtIso.isNotEmpty) 'due_at': dueAtIso,
+        'recurrence': recurrence,
+        'recurrence_interval_days': recurrenceIntervalDays,
+      }),
+    );
+    final data = _decodeResponse(res);
+    return GroupTask.fromJson(data['task'] as Map<String, dynamic>);
+  }
+
+  Future<GroupTask> updateGroupTaskStatus(
+    String groupId,
+    String taskId, {
+    required String status,
+    String note = '',
+    String evidenceUrl = '',
+  }) async {
+    final res = await http.patch(
+      Uri.parse('${ApiConfig.baseUrl}/groups/$groupId/tasks/$taskId/status'),
+      headers: _headers(),
+      body: jsonEncode({
+        'status': status,
+        'note': note,
+        'evidence_url': evidenceUrl,
+      }),
+    );
+    final data = _decodeResponse(res);
+    return GroupTask.fromJson(data['task'] as Map<String, dynamic>);
+  }
+
+  Future<List<GroupTaskLog>> fetchGroupTaskLogs(
+    String groupId,
+    String taskId,
+  ) async {
+    final res = await http.get(
+      Uri.parse('${ApiConfig.baseUrl}/groups/$groupId/tasks/$taskId/logs'),
+      headers: _headers(jsonBody: false),
+    );
+    final data = _decodeResponse(res);
+    final list = data['logs'] as List<dynamic>? ?? const [];
+    return list
+        .cast<Map<String, dynamic>>()
+        .map(GroupTaskLog.fromJson)
+        .toList();
+  }
+
+  Future<void> addGroupTaskComment(
+    String groupId,
+    String taskId, {
+    String note = '',
+    String evidenceUrl = '',
+  }) async {
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/groups/$groupId/tasks/$taskId/comments'),
+      headers: _headers(),
+      body: jsonEncode({
+        'note': note,
+        'evidence_url': evidenceUrl,
+      }),
+    );
+    _decodeResponse(res);
+  }
+
+  Future<void> markGroupNotificationsRead(String groupId) async {
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/groups/$groupId/notifications/read'),
+      headers: _headers(),
     );
     _decodeResponse(res);
   }

@@ -13,6 +13,7 @@ import (
 	"github.com/fprianas/minepro/backend/internal/chat"
 	"github.com/fprianas/minepro/backend/internal/config"
 	"github.com/fprianas/minepro/backend/internal/database"
+	"github.com/fprianas/minepro/backend/internal/handlers"
 	"github.com/fprianas/minepro/backend/internal/mailer"
 	"github.com/fprianas/minepro/backend/internal/push"
 	"github.com/fprianas/minepro/backend/internal/server"
@@ -86,6 +87,8 @@ func main() {
 	}
 
 	chatHub := chat.NewHub()
+	go handlers.StartGroupTaskMonitor(ctx, dbPool, fcmClient, chatHub)
+
 	router := server.NewRouter(cfg, dbPool, rdb, minioStore, brevoMailer, chatHub, fcmClient)
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,

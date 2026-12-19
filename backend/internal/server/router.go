@@ -33,6 +33,7 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool, rdb *redis.Client, st stora
 	mediaHandler := handlers.NewMediaHandler(st, cfg)
 	chatHandler := handlers.NewChatHandler(db, cfg, chatHub, fcm)
 	notifHandler := handlers.NewNotificationHandler(db)
+	groupHandler := handlers.NewGroupHandler(db, fcm, chatHub)
 
 	r.GET("/health", healthHandler.Check)
 
@@ -101,6 +102,20 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool, rdb *redis.Client, st stora
 		{
 			notifs.POST("/tokens", notifHandler.RegisterToken)
 			notifs.DELETE("/tokens", notifHandler.UnregisterToken)
+		}
+
+		groups := v1.Group("/groups", middleware.RequireAuth(cfg.JWTSecret))
+		{
+			groups.GET("", groupHandler.ListGroups)
+			groups.POST("", groupHandler.CreateGroup)
+			groups.GET("/:id", groupHandler.GetGroupDetail)
+			groups.POST("/:id/members", groupHandler.AddMember)
+			groups.DELETE("/:id/members/:userId", groupHandler.RemoveMember)
+			groups.POST("/:id/tasks", groupHandler.CreateTask)
+			groups.PATCH("/:id/tasks/:taskId/status", groupHandler.UpdateTaskStatus)
+			groups.GET("/:id/tasks/:taskId/logs", groupHandler.ListTaskLogs)
+			groups.POST("/:id/tasks/:taskId/comments", groupHandler.AddTaskComment)
+			groups.POST("/:id/notifications/read", groupHandler.MarkNotificationsRead)
 		}
 	}
 

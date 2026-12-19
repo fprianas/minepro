@@ -2,10 +2,12 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:minepro_app/models/models.dart';
 import 'package:minepro_app/screens/chat_room_screen.dart';
+import 'package:minepro_app/screens/group_detail_screen.dart';
 import 'package:minepro_app/screens/profile_screen.dart';
 import 'package:minepro_app/services/api_client.dart';
 import 'package:minepro_app/services/chat_socket.dart';
 import 'package:minepro_app/theme/minepro_theme.dart';
+import 'package:minepro_app/widgets/group_sheets.dart';
 import 'package:minepro_app/widgets/minepro_logo.dart';
 
 class ExploreScreen extends StatefulWidget {
@@ -85,6 +87,27 @@ class _ExploreScreenState extends State<ExploreScreen> {
       appBar: AppBar(
         title: const Text('Teman & Komunitas'),
         actions: [
+          TextButton.icon(
+            onPressed: () async {
+              final created = await showCreateGroupSheet(
+                context,
+                api: widget.api,
+              );
+              if (created == null || !context.mounted) return;
+              await Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => GroupDetailScreen(
+                    api: widget.api,
+                    currentUser: widget.currentUser,
+                    groupId: created.id,
+                    chatSocket: widget.chatSocket,
+                  ),
+                ),
+              );
+            },
+            icon: const Icon(Icons.group_add_outlined, size: 18),
+            label: const Text('Buat Grup'),
+          ),
           IconButton(
             tooltip: 'Refresh',
             onPressed: _reloadAll,

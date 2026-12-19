@@ -7,6 +7,7 @@ import 'package:minepro_app/screens/chat_room_screen.dart';
 import 'package:minepro_app/screens/chats_screen.dart';
 import 'package:minepro_app/screens/explore_screen.dart';
 import 'package:minepro_app/screens/feed_screen.dart';
+import 'package:minepro_app/screens/group_detail_screen.dart';
 import 'package:minepro_app/screens/profile_screen.dart';
 import 'package:minepro_app/services/api_client.dart';
 import 'package:minepro_app/services/chat_socket.dart';
@@ -129,6 +130,33 @@ class _HomeShellState extends State<HomeShell> {
     if (type == 'post_comment') {
       setState(() => _tabIndex = 0);
       _bumpRefresh();
+      return;
+    }
+    const groupTypes = {
+      'member_added',
+      'task_assigned',
+      'task_completed',
+      'task_not_completed',
+      'task_overdue',
+      'task_comment',
+      'group_notification',
+    };
+    if (groupTypes.contains(type)) {
+      final groupId = (data['group_id'] ?? '').toString();
+      setState(() => _tabIndex = 1);
+      _bumpRefresh();
+      if (groupId.isNotEmpty) {
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => GroupDetailScreen(
+              api: widget.api,
+              currentUser: widget.currentUser,
+              groupId: groupId,
+              chatSocket: _chatSocket,
+            ),
+          ),
+        );
+      }
     }
   }
 
@@ -208,6 +236,35 @@ class _HomeShellState extends State<HomeShell> {
         _refreshUnreadCount();
       } else if (type == 'friend_accepted' || type == 'friend_request') {
         _bumpRefresh();
+      } else if (type == 'group_notification') {
+        _bumpRefresh();
+        final groupId = (event['group_id'] ?? '').toString();
+        final title = (event['title'] ?? 'Update Grup').toString();
+        final body = (event['body'] ?? '').toString();
+        if (mounted && title.isNotEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(body.isEmpty ? title : '$title: $body'),
+              action: groupId.isNotEmpty
+                  ? SnackBarAction(
+                      label: 'Buka',
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => GroupDetailScreen(
+                              api: widget.api,
+                              currentUser: widget.currentUser,
+                              groupId: groupId,
+                              chatSocket: _chatSocket,
+                            ),
+                          ),
+                        );
+                      },
+                    )
+                  : null,
+            ),
+          );
+        }
       }
     });
   }
