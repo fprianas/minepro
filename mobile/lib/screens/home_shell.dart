@@ -231,7 +231,7 @@ class _HomeShellState extends State<HomeShell> {
           _showIncomingMessageToast(
             messageId: msg.id,
             sender: sender,
-            previewText: msg.body,
+            previewText: msg.previewText,
           );
         }
       } else if (type == 'messages_read') {

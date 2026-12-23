@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -37,9 +38,14 @@ func NewChatHandler(db *pgxpool.Pool, cfg *config.Config, hub *chat.Hub, fcm *pu
 	return &ChatHandler{db: db, cfg: cfg, hub: hub, fcm: fcm}
 }
 
+const maxVoiceDurationMs = 125000 // 2 min + small encoder tolerance
+
 type sendMessageRequest struct {
-	Body     string `json:"body"`
-	MediaURL string `json:"media_url"`
+	Body            string `json:"body"`
+	MediaURL        string `json:"media_url"`
+	MediaType       string `json:"media_type"`
+	MediaObjectKey  string `json:"media_object_key"`
+	MediaDurationMs int    `json:"media_duration_ms"`
 }
 
 // ServeWS upgrades an authenticated connection to a live WebSocket stream.
@@ -87,14 +93,16 @@ func (h *ChatHandler) ListThreads(c *gin.Context) {
 		       u.company_name, u.site_location, u.certifications, u.account_tier, u.is_verified, u.created_at,
 		       (SELECT COUNT(*) FROM chat_messages m2
 		        WHERE m2.sender_id = u.id AND m2.recipient_id = $1 AND m2.read_at IS NULL) AS unread_count,
-		       lm.id, lm.sender_id, lm.recipient_id, lm.body, lm.media_url, lm.read_at, lm.created_at
+		       lm.id, lm.sender_id, lm.recipient_id, lm.body, lm.media_url,
+		       lm.media_type, lm.media_duration_ms, lm.media_expired_at, lm.read_at, lm.created_at
 		FROM friendships f
 		JOIN users u ON u.id = CASE
 			WHEN f.requester_id = $1 THEN f.addressee_id
 			ELSE f.requester_id
 		END
 		LEFT JOIN LATERAL (
-			SELECT m.id, m.sender_id, m.recipient_id, m.body, m.media_url, m.read_at, m.created_at
+			SELECT m.id, m.sender_id, m.recipient_id, m.body, m.media_url,
+			       m.media_type, m.media_duration_ms, m.media_expired_at, m.read_at, m.created_at
 			FROM chat_messages m
 			WHERE LEAST(m.sender_id, m.recipient_id) = LEAST($1::uuid, u.id)
 			  AND GREATEST(m.sender_id, m.recipient_id) = GREATEST($1::uuid, u.id)
@@ -116,8 +124,9 @@ func (h *ChatHandler) ListThreads(c *gin.Context) {
 	for rows.Next() {
 		var t models.ChatThread
 		var lmID, lmSender, lmRecipient *uuid.UUID
-		var lmBody, lmMedia *string
-		var lmReadAt, lmCreatedAt *time.Time
+		var lmBody, lmMedia, lmMediaType *string
+		var lmMediaDuration *int
+		var lmMediaExpiredAt, lmReadAt, lmCreatedAt *time.Time
 
 		if err := rows.Scan(
 			&t.Friend.ID, &t.Friend.Username, &t.Friend.UserCode, &t.Friend.FullName, &t.Friend.Bio,
@@ -125,7 +134,8 @@ func (h *ChatHandler) ListThreads(c *gin.Context) {
 			&t.Friend.SiteLocation, &t.Friend.Certifications, &t.Friend.AccountTier,
 			&t.Friend.IsVerified, &t.Friend.CreatedAt,
 			&t.UnreadCount,
-			&lmID, &lmSender, &lmRecipient, &lmBody, &lmMedia, &lmReadAt, &lmCreatedAt,
+			&lmID, &lmSender, &lmRecipient, &lmBody, &lmMedia,
+			&lmMediaType, &lmMediaDuration, &lmMediaExpiredAt, &lmReadAt, &lmCreatedAt,
 		); err != nil {
 			serverError(c, err)
 			return
@@ -143,14 +153,25 @@ func (h *ChatHandler) ListThreads(c *gin.Context) {
 			if lmMedia != nil {
 				mediaVal = *lmMedia
 			}
+			mediaTypeVal := ""
+			if lmMediaType != nil {
+				mediaTypeVal = *lmMediaType
+			}
+			mediaDurVal := 0
+			if lmMediaDuration != nil {
+				mediaDurVal = *lmMediaDuration
+			}
 			t.LastMessage = &models.ChatMessage{
-				ID:          *lmID,
-				SenderID:    *lmSender,
-				RecipientID: *lmRecipient,
-				Body:        bodyVal,
-				MediaURL:    mediaVal,
-				ReadAt:      lmReadAt,
-				CreatedAt:   *lmCreatedAt,
+				ID:              *lmID,
+				SenderID:        *lmSender,
+				RecipientID:     *lmRecipient,
+				Body:            bodyVal,
+				MediaURL:        mediaVal,
+				MediaType:       mediaTypeVal,
+				MediaDurationMs: mediaDurVal,
+				MediaExpiredAt:  lmMediaExpiredAt,
+				ReadAt:          lmReadAt,
+				CreatedAt:       *lmCreatedAt,
 			}
 		}
 		threads = append(threads, t)
@@ -191,7 +212,7 @@ func (h *ChatHandler) ListMessages(c *gin.Context) {
 
 	limit, offset := parsePagination(c, 50, 100)
 	rows, err := h.db.Query(c.Request.Context(), `
-		SELECT id, sender_id, recipient_id, body, media_url, read_at, created_at
+		SELECT id, sender_id, recipient_id, body, media_url, media_type, media_duration_ms, media_expired_at, read_at, created_at
 		FROM chat_messages
 		WHERE LEAST(sender_id, recipient_id) = LEAST($1::uuid, $2::uuid)
 		  AND GREATEST(sender_id, recipient_id) = GREATEST($1::uuid, $2::uuid)
@@ -207,7 +228,10 @@ func (h *ChatHandler) ListMessages(c *gin.Context) {
 	messages := make([]models.ChatMessage, 0)
 	for rows.Next() {
 		var m models.ChatMessage
-		if err := rows.Scan(&m.ID, &m.SenderID, &m.RecipientID, &m.Body, &m.MediaURL, &m.ReadAt, &m.CreatedAt); err != nil {
+		if err := rows.Scan(
+			&m.ID, &m.SenderID, &m.RecipientID, &m.Body, &m.MediaURL,
+			&m.MediaType, &m.MediaDurationMs, &m.MediaExpiredAt, &m.ReadAt, &m.CreatedAt,
+		); err != nil {
 			serverError(c, err)
 			return
 		}
@@ -251,18 +275,45 @@ func (h *ChatHandler) SendMessage(c *gin.Context) {
 	}
 	req.Body = strings.TrimSpace(req.Body)
 	req.MediaURL = strings.TrimSpace(req.MediaURL)
+	req.MediaType = strings.ToLower(strings.TrimSpace(req.MediaType))
+	req.MediaObjectKey = strings.TrimLeft(strings.TrimSpace(req.MediaObjectKey), "/")
 	if req.Body == "" && req.MediaURL == "" {
 		respondError(c, http.StatusBadRequest, "body or media_url is required")
 		return
 	}
 
+	mediaObjectKey := ""
+	mediaDurationMs := 0
+	if req.MediaURL != "" {
+		if req.MediaType == "" {
+			req.MediaType = "image"
+		}
+		if req.MediaType != "image" && req.MediaType != "audio" {
+			respondError(c, http.StatusBadRequest, "media_type harus 'image' atau 'audio'")
+			return
+		}
+		if req.MediaType == "audio" {
+			if req.MediaDurationMs < 0 || req.MediaDurationMs > maxVoiceDurationMs {
+				respondError(c, http.StatusBadRequest, "durasi pesan suara maksimal 2 menit")
+				return
+			}
+			mediaDurationMs = req.MediaDurationMs
+			if strings.HasPrefix(req.MediaObjectKey, "voice/") && !strings.Contains(req.MediaObjectKey, "..") {
+				mediaObjectKey = req.MediaObjectKey
+			}
+		}
+	} else {
+		req.MediaType = ""
+	}
+
 	var msg models.ChatMessage
 	err = h.db.QueryRow(c.Request.Context(), `
-		INSERT INTO chat_messages (sender_id, recipient_id, body, media_url)
-		VALUES ($1, $2, $3, $4)
-		RETURNING id, sender_id, recipient_id, body, media_url, read_at, created_at
-	`, uid, friendID, req.Body, req.MediaURL).Scan(
-		&msg.ID, &msg.SenderID, &msg.RecipientID, &msg.Body, &msg.MediaURL, &msg.ReadAt, &msg.CreatedAt,
+		INSERT INTO chat_messages (sender_id, recipient_id, body, media_url, media_type, media_object_key, media_duration_ms)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		RETURNING id, sender_id, recipient_id, body, media_url, media_type, media_duration_ms, media_expired_at, read_at, created_at
+	`, uid, friendID, req.Body, req.MediaURL, req.MediaType, mediaObjectKey, mediaDurationMs).Scan(
+		&msg.ID, &msg.SenderID, &msg.RecipientID, &msg.Body, &msg.MediaURL,
+		&msg.MediaType, &msg.MediaDurationMs, &msg.MediaExpiredAt, &msg.ReadAt, &msg.CreatedAt,
 	)
 	if err != nil {
 		serverError(c, err)
@@ -298,7 +349,16 @@ func (h *ChatHandler) SendMessage(c *gin.Context) {
 	if h.fcm != nil && h.fcm.Enabled() && senderErr == nil {
 		preview := msg.Body
 		if preview == "" {
-			preview = "Mengirim foto"
+			if msg.MediaType == "audio" {
+				if msg.MediaDurationMs > 0 {
+					secs := msg.MediaDurationMs / 1000
+					preview = fmt.Sprintf("🎤 Pesan suara (%d:%02d)", secs/60, secs%60)
+				} else {
+					preview = "🎤 Pesan suara"
+				}
+			} else {
+				preview = "Mengirim foto"
+			}
 		}
 		h.fcm.SendAsync(h.db, friendID, sender.FullName, preview, map[string]string{
 			"type":            "new_message",

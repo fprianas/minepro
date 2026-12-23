@@ -410,7 +410,9 @@ class ApiClient {
     _decodeResponse(res);
   }
 
-  Future<String> uploadMedia(XFile file) async {
+  Future<({String url, String objectKey, String mediaType})> uploadMediaWithMeta(
+    XFile file,
+  ) async {
     final request = http.MultipartRequest(
       'POST',
       Uri.parse('${ApiConfig.baseUrl}/media/upload'),
@@ -429,7 +431,16 @@ class ApiClient {
     final streamed = await request.send();
     final res = await http.Response.fromStream(streamed);
     final data = _decodeResponse(res);
-    return (data['url'] ?? '').toString();
+    return (
+      url: (data['url'] ?? '').toString(),
+      objectKey: (data['object_key'] ?? '').toString(),
+      mediaType: (data['media_type'] ?? '').toString(),
+    );
+  }
+
+  Future<String> uploadMedia(XFile file) async {
+    final result = await uploadMediaWithMeta(file);
+    return result.url;
   }
 
   Future<List<PostItem>> fetchFeed({
@@ -621,6 +632,9 @@ class ApiClient {
     String friendId, {
     String body = '',
     String mediaUrl = '',
+    String mediaType = '',
+    String mediaObjectKey = '',
+    int mediaDurationMs = 0,
   }) async {
     final res = await http.post(
       Uri.parse('${ApiConfig.baseUrl}/chats/$friendId/messages'),
@@ -628,6 +642,9 @@ class ApiClient {
       body: jsonEncode({
         'body': body,
         'media_url': mediaUrl,
+        if (mediaType.isNotEmpty) 'media_type': mediaType,
+        if (mediaObjectKey.isNotEmpty) 'media_object_key': mediaObjectKey,
+        if (mediaDurationMs > 0) 'media_duration_ms': mediaDurationMs,
       }),
     );
     final data = _decodeResponse(res);

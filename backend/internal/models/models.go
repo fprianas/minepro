@@ -79,13 +79,16 @@ type Comment struct {
 
 // ChatMessage represents a 1-on-1 message between accepted friends.
 type ChatMessage struct {
-	ID          uuid.UUID  `json:"id"`
-	SenderID    uuid.UUID  `json:"sender_id"`
-	RecipientID uuid.UUID  `json:"recipient_id"`
-	Body        string     `json:"body"`
-	MediaURL    string     `json:"media_url"`
-	ReadAt      *time.Time `json:"read_at,omitempty"`
-	CreatedAt   time.Time  `json:"created_at"`
+	ID              uuid.UUID  `json:"id"`
+	SenderID        uuid.UUID  `json:"sender_id"`
+	RecipientID     uuid.UUID  `json:"recipient_id"`
+	Body            string     `json:"body"`
+	MediaURL        string     `json:"media_url"`
+	MediaType       string     `json:"media_type"`
+	MediaDurationMs int        `json:"media_duration_ms"`
+	MediaExpiredAt  *time.Time `json:"media_expired_at,omitempty"`
+	ReadAt          *time.Time `json:"read_at,omitempty"`
+	CreatedAt       time.Time  `json:"created_at"`
 }
 
 // ChatThread represents a friend conversation entry in the WhatsApp-style chat list.

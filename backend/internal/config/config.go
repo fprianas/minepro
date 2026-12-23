@@ -22,8 +22,10 @@ type Config struct {
 	MinIOBucket     string
 	MinIOUseSSL     bool
 	MinIOPublicURL  string
-	CORSAllowOrigin  string
-	MaxUploadMB      int64
+	CORSAllowOrigin         string
+	MaxUploadMB             int64
+	MaxVoiceUploadMB        int64
+	VoiceRetentionDays      int
 	BrevoAPIKey             string
 	EmailFromAddress        string
 	EmailFromName           string
@@ -47,8 +49,10 @@ func Load() (*Config, error) {
 		MinIOBucket:     getEnv("MINIO_BUCKET", "minepro-media"),
 		MinIOUseSSL:     getEnvBool("MINIO_USE_SSL", false),
 		MinIOPublicURL:  strings.TrimRight(getEnv("MINIO_PUBLIC_URL", "http://localhost:9000"), "/"),
-		CORSAllowOrigin:  getEnv("CORS_ALLOW_ORIGINS", "*"),
-		MaxUploadMB:      int64(getEnvInt("MAX_UPLOAD_MB", 10)),
+		CORSAllowOrigin:         getEnv("CORS_ALLOW_ORIGINS", "*"),
+		MaxUploadMB:             int64(getEnvInt("MAX_UPLOAD_MB", 10)),
+		MaxVoiceUploadMB:        int64(getEnvInt("MAX_VOICE_UPLOAD_MB", 2)),
+		VoiceRetentionDays:      getEnvInt("VOICE_RETENTION_DAYS", 30),
 		BrevoAPIKey:             getEnv("BREVO_API_KEY", ""),
 		EmailFromAddress:        getEnv("EMAIL_FROM_ADDRESS", "noreply@minepro.cloud"),
 		EmailFromName:           getEnv("EMAIL_FROM_NAME", "Mine Pro"),

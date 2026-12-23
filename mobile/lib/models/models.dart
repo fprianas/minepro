@@ -292,6 +292,9 @@ class ChatMessageItem {
   final String recipientId;
   final String body;
   final String mediaUrl;
+  final String mediaType; // '', 'image', 'audio'
+  final int mediaDurationMs;
+  final DateTime? mediaExpiredAt;
   final DateTime? readAt;
   final DateTime createdAt;
 
@@ -301,9 +304,42 @@ class ChatMessageItem {
     required this.recipientId,
     required this.body,
     required this.mediaUrl,
+    this.mediaType = '',
+    this.mediaDurationMs = 0,
+    this.mediaExpiredAt,
     this.readAt,
     required this.createdAt,
   });
+
+  bool get isAudio =>
+      mediaType == 'audio' ||
+      (mediaType.isEmpty &&
+          (mediaUrl.toLowerCase().endsWith('.m4a') ||
+              mediaUrl.toLowerCase().endsWith('.aac') ||
+              mediaUrl.toLowerCase().endsWith('.ogg') ||
+              mediaUrl.toLowerCase().endsWith('.opus')));
+
+  bool get isImage =>
+      mediaType == 'image' ||
+      (mediaType.isEmpty && mediaUrl.isNotEmpty && !isAudio);
+
+  bool get isMediaExpired => mediaExpiredAt != null;
+
+  String get formattedDuration {
+    final totalSecs = (mediaDurationMs / 1000).round().clamp(0, 3600);
+    final mm = totalSecs ~/ 60;
+    final ss = (totalSecs % 60).toString().padLeft(2, '0');
+    return '$mm:$ss';
+  }
+
+  String get previewText {
+    if (body.isNotEmpty) return body;
+    if (isAudio) {
+      if (mediaDurationMs > 0) return '🎤 Pesan suara ($formattedDuration)';
+      return '🎤 Pesan suara';
+    }
+    return '📷 Foto';
+  }
 
   ChatMessageItem copyWith({DateTime? readAt}) {
     return ChatMessageItem(
@@ -312,6 +348,9 @@ class ChatMessageItem {
       recipientId: recipientId,
       body: body,
       mediaUrl: mediaUrl,
+      mediaType: mediaType,
+      mediaDurationMs: mediaDurationMs,
+      mediaExpiredAt: mediaExpiredAt,
       readAt: readAt ?? this.readAt,
       createdAt: createdAt,
     );
@@ -324,6 +363,11 @@ class ChatMessageItem {
       recipientId: (json['recipient_id'] ?? '').toString(),
       body: (json['body'] ?? '').toString(),
       mediaUrl: (json['media_url'] ?? '').toString(),
+      mediaType: (json['media_type'] ?? '').toString(),
+      mediaDurationMs: (json['media_duration_ms'] as num?)?.toInt() ?? 0,
+      mediaExpiredAt: json['media_expired_at'] != null
+          ? DateTime.tryParse(json['media_expired_at'].toString())
+          : null,
       readAt: json['read_at'] != null
           ? DateTime.tryParse(json['read_at'].toString())
           : null,

@@ -241,7 +241,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                       final last = thread.lastMessage;
                       final preview = last == null
                           ? 'Ketuk untuk mulai chat · ${friend.siteLocation.isNotEmpty ? friend.siteLocation : '@${friend.username}'}'
-                          : '${last.senderId == widget.currentUser.id ? 'Anda: ' : ''}${last.body.isNotEmpty ? last.body : '📷 Foto'}';
+                          : '${last.senderId == widget.currentUser.id ? 'Anda: ' : ''}${last.previewText}';
 
                       return ListTile(
                         contentPadding: const EdgeInsets.symmetric(

@@ -53,6 +53,8 @@
 	<string>Mine Pro membutuhkan akses galeri foto untuk mengunggah gambar pada postingan dan chat.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Mine Pro membutuhkan akses kamera untuk mengambil foto lapangan atau chat.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Mine Pro membutuhkan akses mikrofon untuk merekam pesan suara di chat.</string>
 	<key>FirebaseMessagingInstallationIdEnabled</key>
 	<true/>
 	<key>UIBackgroundModes</key>

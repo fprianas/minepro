@@ -15,6 +15,7 @@ import (
 type ObjectStorage interface {
 	EnsureBucket(ctx context.Context) error
 	Upload(ctx context.Context, objectKey, contentType string, reader io.Reader, size int64) (string, error)
+	Delete(ctx context.Context, objectKey string) error
 	HealthCheck(ctx context.Context) error
 }
 
@@ -82,6 +83,23 @@ func (s *MinIOStorage) Upload(ctx context.Context, objectKey, contentType string
 		return "", fmt.Errorf("put object %s: %w", objectKey, err)
 	}
 	return fmt.Sprintf("%s/%s/%s", s.publicURL, s.bucket, strings.TrimLeft(objectKey, "/")), nil
+}
+
+// Delete removes an object from storage. Removing a missing object is treated as a no-op.
+func (s *MinIOStorage) Delete(ctx context.Context, objectKey string) error {
+	cleanKey := strings.TrimLeft(strings.TrimSpace(objectKey), "/")
+	if cleanKey == "" {
+		return nil
+	}
+	err := s.client.RemoveObject(ctx, s.bucket, cleanKey, minio.RemoveObjectOptions{})
+	if err != nil {
+		resp := minio.ToErrorResponse(err)
+		if resp.Code == "NoSuchKey" || resp.StatusCode == 404 {
+			return nil
+		}
+		return fmt.Errorf("remove object %s: %w", cleanKey, err)
+	}
+	return nil
 }
 
 // HealthCheck verifies connectivity to the configured bucket.

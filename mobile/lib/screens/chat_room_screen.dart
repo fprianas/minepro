@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,8 +7,12 @@ import 'package:minepro_app/models/models.dart';
 import 'package:minepro_app/screens/profile_screen.dart';
 import 'package:minepro_app/services/api_client.dart';
 import 'package:minepro_app/services/chat_socket.dart';
+import 'package:minepro_app/services/voice_cache_service.dart';
 import 'package:minepro_app/theme/minepro_theme.dart';
 import 'package:minepro_app/widgets/minepro_logo.dart';
+import 'package:minepro_app/widgets/voice_message_bubble.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
 
 class ChatRoomScreen extends StatefulWidget {
   /// Tracks which friend's chat room is currently open so foreground toasts stay quiet for it.
@@ -31,10 +36,18 @@ class ChatRoomScreen extends StatefulWidget {
 }
 
 class _ChatRoomScreenState extends State<ChatRoomScreen> {
+  static const int _maxVoiceSeconds = 120;
+
   final _textController = TextEditingController();
   final _picker = ImagePicker();
+  final _recorder = AudioRecorder();
   final List<ChatMessageItem> _messages = [];
   StreamSubscription<Map<String, dynamic>>? _wsSub;
+  Timer? _recordTimer;
+  DateTime? _recordStartedAt;
+  int _recordSeconds = 0;
+  bool _isRecording = false;
+  bool _hasText = false;
   bool _loading = true;
   bool _sending = false;
   String? _error;
@@ -43,8 +56,16 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   void initState() {
     super.initState();
     ChatRoomScreen.activeFriendId = widget.friend.id;
+    _textController.addListener(_onTextChanged);
     _loadMessages();
     _wsSub = widget.socket?.events.listen(_handleSocketEvent);
+  }
+
+  void _onTextChanged() {
+    final nonEmpty = _textController.text.trim().isNotEmpty;
+    if (nonEmpty != _hasText && mounted) {
+      setState(() => _hasText = nonEmpty);
+    }
   }
 
   @override
@@ -52,8 +73,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     if (ChatRoomScreen.activeFriendId == widget.friend.id) {
       ChatRoomScreen.activeFriendId = null;
     }
+    _recordTimer?.cancel();
     _wsSub?.cancel();
+    _textController.removeListener(_onTextChanged);
     _textController.dispose();
+    _recorder.dispose();
     super.dispose();
   }
 
@@ -172,6 +196,158 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     } finally {
       if (mounted) setState(() => _sending = false);
     }
+  }
+
+  Future<void> _startVoiceRecording() async {
+    if (_sending || _isRecording) return;
+    try {
+      final allowed = await _recorder.hasPermission();
+      if (!allowed) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Izin mikrofon ditolak. Aktifkan izin mikrofon di pengaturan.'),
+          ),
+        );
+        return;
+      }
+
+      final tempDir = await getTemporaryDirectory();
+      final outPath =
+          '${tempDir.path}/minepro_voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+
+      await _recorder.start(
+        const RecordConfig(
+          encoder: AudioEncoder.aacLc,
+          bitRate: 32000,
+          sampleRate: 22050,
+          numChannels: 1,
+        ),
+        path: outPath,
+      );
+
+      if (!mounted) {
+        await _recorder.cancel();
+        return;
+      }
+
+      setState(() {
+        _isRecording = true;
+        _recordStartedAt = DateTime.now();
+        _recordSeconds = 0;
+      });
+
+      _recordTimer?.cancel();
+      _recordTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+        if (!mounted || !_isRecording) {
+          timer.cancel();
+          return;
+        }
+        final elapsed = DateTime.now().difference(_recordStartedAt!).inSeconds;
+        if (elapsed >= _maxVoiceSeconds) {
+          timer.cancel();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Batas maksimal 2 menit tercapai, mengirim pesan suara...'),
+            ),
+          );
+          _stopAndSendVoice();
+          return;
+        }
+        setState(() => _recordSeconds = elapsed);
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal memulai rekaman suara: $e')),
+      );
+    }
+  }
+
+  Future<void> _cancelVoiceRecording() async {
+    _recordTimer?.cancel();
+    if (!_isRecording) return;
+    setState(() {
+      _isRecording = false;
+      _recordSeconds = 0;
+      _recordStartedAt = null;
+    });
+    try {
+      await _recorder.cancel();
+    } catch (_) {}
+  }
+
+  Future<void> _stopAndSendVoice() async {
+    _recordTimer?.cancel();
+    if (!_isRecording || _sending) return;
+
+    final startedAt = _recordStartedAt;
+    final durationMs = startedAt != null
+        ? DateTime.now().difference(startedAt).inMilliseconds.clamp(500, _maxVoiceSeconds * 1000)
+        : (_recordSeconds * 1000).clamp(500, _maxVoiceSeconds * 1000);
+
+    setState(() {
+      _isRecording = false;
+      _recordSeconds = 0;
+      _recordStartedAt = null;
+      _sending = true;
+    });
+
+    String? recordedPath;
+    try {
+      recordedPath = await _recorder.stop();
+      if (recordedPath == null || recordedPath.isEmpty) {
+        if (mounted) setState(() => _sending = false);
+        return;
+      }
+
+      final file = File(recordedPath);
+      if (!await file.exists() || await file.length() == 0) {
+        if (mounted) setState(() => _sending = false);
+        return;
+      }
+
+      final uploaded = await widget.api.uploadMediaWithMeta(
+        XFile(recordedPath, name: 'voice_note.m4a', mimeType: 'audio/mp4'),
+      );
+      final sent = await widget.api.sendChatMessage(
+        widget.friend.id,
+        mediaUrl: uploaded.url,
+        mediaType: 'audio',
+        mediaObjectKey: uploaded.objectKey,
+        mediaDurationMs: durationMs,
+      );
+
+      // Save locally right away so the sender plays immediately without re-downloading.
+      try {
+        await VoiceCacheService.instance.saveLocalRecording(sent.id, recordedPath);
+      } catch (_) {}
+
+      if (!mounted) return;
+      if (!_messages.any((m) => m.id == sent.id)) {
+        setState(() => _messages.insert(0, sent));
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal mengirim pesan suara: $e')),
+      );
+    } finally {
+      if (recordedPath != null) {
+        try {
+          final tmp = File(recordedPath);
+          if (await tmp.exists()) await tmp.delete();
+        } catch (_) {}
+      }
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  String _formatRecordTimer(int seconds) {
+    final s = seconds.clamp(0, _maxVoiceSeconds);
+    final mm = s ~/ 60;
+    final ss = (s % 60).toString().padLeft(2, '0');
+    return '$mm:$ss';
   }
 
   String _formatClock(DateTime dt) {
@@ -339,70 +515,136 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                       top: BorderSide(color: p.border),
                     ),
                   ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Expanded(
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: p.cardElevated,
-                            borderRadius: BorderRadius.circular(24),
-                            border: Border.all(color: p.border),
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              IconButton(
-                                tooltip: 'Kirim foto',
-                                onPressed: _sending ? null : _sendPhoto,
-                                icon: Icon(
-                                  Icons.photo_camera_outlined,
-                                  color: p.textSecondary,
-                                ),
+                  child: _isRecording
+                      ? Row(
+                          children: [
+                            IconButton(
+                              tooltip: 'Batalkan rekaman',
+                              onPressed: _cancelVoiceRecording,
+                              icon: Icon(
+                                Icons.delete_outline_rounded,
+                                color: p.danger,
                               ),
-                              Expanded(
-                                child: TextField(
-                                  controller: _textController,
-                                  minLines: 1,
-                                  maxLines: 5,
-                                  textCapitalization:
-                                      TextCapitalization.sentences,
-                                  decoration: const InputDecoration(
-                                    hintText: 'Ketik pesan...',
-                                    border: InputBorder.none,
-                                    enabledBorder: InputBorder.none,
-                                    focusedBorder: InputBorder.none,
-                                    filled: false,
-                                    contentPadding: EdgeInsets.symmetric(
-                                      vertical: 12,
-                                      horizontal: 4,
-                                    ),
+                            ),
+                            Expanded(
+                              child: Container(
+                                height: 46,
+                                padding: const EdgeInsets.symmetric(horizontal: 14),
+                                decoration: BoxDecoration(
+                                  color: p.cardElevated,
+                                  borderRadius: BorderRadius.circular(24),
+                                  border: Border.all(
+                                    color: p.danger.withValues(alpha: 0.45),
                                   ),
-                                  onSubmitted: (_) => _sendText(),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.fiber_manual_record_rounded,
+                                      color: p.danger,
+                                      size: 16,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      'Merekam ${_formatRecordTimer(_recordSeconds)} / 2:00',
+                                      style: TextStyle(
+                                        color: p.textPrimary,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13.5,
+                                      ),
+                                    ),
+                                    const Spacer(),
+                                    Text(
+                                      'AAC',
+                                      style: TextStyle(
+                                        color: p.textSecondary,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      FloatingActionButton.small(
-                        heroTag: 'send_chat_btn',
-                        onPressed: _sending ? null : _sendText,
-                        child: _sending
-                            ? SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: p.onAccent,
+                            ),
+                            const SizedBox(width: 8),
+                            FloatingActionButton.small(
+                              heroTag: 'send_voice_btn',
+                              onPressed: _stopAndSendVoice,
+                              child: const Icon(Icons.send_rounded),
+                            ),
+                          ],
+                        )
+                      : Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Expanded(
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: p.cardElevated,
+                                  borderRadius: BorderRadius.circular(24),
+                                  border: Border.all(color: p.border),
                                 ),
-                              )
-                            : const Icon(Icons.send_rounded),
-                      ),
-                    ],
-                  ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    IconButton(
+                                      tooltip: 'Kirim foto',
+                                      onPressed: _sending ? null : _sendPhoto,
+                                      icon: Icon(
+                                        Icons.photo_camera_outlined,
+                                        color: p.textSecondary,
+                                      ),
+                                    ),
+                                    Expanded(
+                                      child: TextField(
+                                        controller: _textController,
+                                        minLines: 1,
+                                        maxLines: 5,
+                                        textCapitalization:
+                                            TextCapitalization.sentences,
+                                        decoration: const InputDecoration(
+                                          hintText: 'Ketik pesan...',
+                                          border: InputBorder.none,
+                                          enabledBorder: InputBorder.none,
+                                          focusedBorder: InputBorder.none,
+                                          filled: false,
+                                          contentPadding: EdgeInsets.symmetric(
+                                            vertical: 12,
+                                            horizontal: 4,
+                                          ),
+                                        ),
+                                        onSubmitted: (_) => _sendText(),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            FloatingActionButton.small(
+                              heroTag: 'send_chat_btn',
+                              tooltip: _hasText ? 'Kirim pesan' : 'Rekam pesan suara',
+                              onPressed: _sending
+                                  ? null
+                                  : (_hasText ? _sendText : _startVoiceRecording),
+                              child: _sending
+                                  ? SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: p.onAccent,
+                                      ),
+                                    )
+                                  : Icon(
+                                      _hasText
+                                          ? Icons.send_rounded
+                                          : Icons.mic_rounded,
+                                    ),
+                            ),
+                          ],
+                        ),
                 ),
               ),
             ],
@@ -465,7 +707,13 @@ class _WhatsAppBubble extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              if (message.mediaUrl.isNotEmpty) ...[
+              if (message.isAudio) ...[
+                VoiceMessageBubble(
+                  message: message,
+                  isMe: isMe,
+                ),
+                if (message.body.isNotEmpty) const SizedBox(height: 6),
+              ] else if (message.mediaUrl.isNotEmpty) ...[
                 GestureDetector(
                   onTap: () => showDialog<void>(
                     context: context,
