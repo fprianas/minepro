@@ -26,6 +26,7 @@ type User struct {
 	FriendsCount     int       `json:"friends_count,omitempty"`
 	PostsCount       int       `json:"posts_count,omitempty"`
 	IsFollowing      bool      `json:"is_following,omitempty"`
+	IsOnline         bool      `json:"is_online,omitempty"`
 	FriendshipStatus string    `json:"friendship_status,omitempty"` // none, pending_sent, pending_received, accepted
 	CreatedAt        time.Time `json:"created_at"`
 }

@@ -8,6 +8,7 @@ import 'package:minepro_app/services/api_client.dart';
 import 'package:minepro_app/services/chat_socket.dart';
 import 'package:minepro_app/theme/minepro_theme.dart';
 import 'package:minepro_app/widgets/minepro_logo.dart';
+import 'package:minepro_app/widgets/typing_indicator.dart';
 
 class ChatsScreen extends StatefulWidget {
   final ApiClient api;
@@ -35,6 +36,8 @@ class _ChatsScreenState extends State<ChatsScreen> {
   final _searchController = TextEditingController();
   late Future<List<ChatThreadItem>> _threadsFuture;
   StreamSubscription<Map<String, dynamic>>? _wsSub;
+  final Set<String> _typingUserIds = {};
+  final Map<String, Timer> _typingTimers = {};
   String _query = '';
 
   @override
@@ -42,17 +45,56 @@ class _ChatsScreenState extends State<ChatsScreen> {
     super.initState();
     _threadsFuture = _loadThreads();
     widget.refreshSignal?.addListener(_reload);
+    widget.socket.onlineUserIds.addListener(_onPresenceChanged);
     _wsSub = widget.socket.events.listen((event) {
       final type = event['type'];
-      if (type == 'new_message' || type == 'messages_read') {
+      if (type == 'new_message') {
+        final rawMsg = event['message'];
+        if (rawMsg is Map<String, dynamic>) {
+          _setFriendTyping((rawMsg['sender_id'] ?? '').toString(), false);
+        }
         _reload();
+      } else if (type == 'messages_read') {
+        _reload();
+      } else if (type == 'typing') {
+        final uid = (event['user_id'] ?? '').toString();
+        _setFriendTyping(uid, event['is_typing'] == true);
+      } else if (type == 'presence' && event['is_online'] == false) {
+        _setFriendTyping((event['user_id'] ?? '').toString(), false);
       }
     });
+  }
+
+  void _onPresenceChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _setFriendTyping(String userId, bool isTyping) {
+    if (userId.isEmpty) return;
+    _typingTimers.remove(userId)?.cancel();
+    if (isTyping) {
+      if (mounted && _typingUserIds.add(userId)) {
+        setState(() {});
+      }
+      _typingTimers[userId] = Timer(const Duration(seconds: 5), () {
+        _typingTimers.remove(userId);
+        if (mounted && _typingUserIds.remove(userId)) {
+          setState(() {});
+        }
+      });
+    } else if (mounted && _typingUserIds.remove(userId)) {
+      setState(() {});
+    }
   }
 
   @override
   void dispose() {
     widget.refreshSignal?.removeListener(_reload);
+    widget.socket.onlineUserIds.removeListener(_onPresenceChanged);
+    for (final t in _typingTimers.values) {
+      t.cancel();
+    }
+    _typingTimers.clear();
     _wsSub?.cancel();
     _searchController.dispose();
     super.dispose();
@@ -60,6 +102,9 @@ class _ChatsScreenState extends State<ChatsScreen> {
 
   Future<List<ChatThreadItem>> _loadThreads() async {
     final (threads, totalUnread) = await widget.api.fetchChatThreads();
+    widget.socket.syncOnlineUsers(
+      threads.where((t) => t.friend.isOnline).map((t) => t.friend.id),
+    );
     widget.onUnreadChanged?.call(totalUnread);
     return threads;
   }
@@ -243,6 +288,10 @@ class _ChatsScreenState extends State<ChatsScreen> {
                           ? 'Ketuk untuk mulai chat · ${friend.siteLocation.isNotEmpty ? friend.siteLocation : '@${friend.username}'}'
                           : '${last.senderId == widget.currentUser.id ? 'Anda: ' : ''}${last.previewText}';
 
+                      final isFriendOnline =
+                          widget.socket.isOnline(friend.id) || friend.isOnline;
+                      final isFriendTyping = _typingUserIds.contains(friend.id);
+
                       return ListTile(
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 14,
@@ -253,6 +302,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                           avatarUrl: friend.avatarUrl,
                           radius: 24,
                           showBorder: thread.unreadCount > 0,
+                          isOnline: isFriendOnline,
                         ),
                         title: Row(
                           children: [
@@ -286,33 +336,55 @@ class _ChatsScreenState extends State<ChatsScreen> {
                           padding: const EdgeInsets.only(top: 3),
                           child: Row(
                             children: [
-                              if (last != null &&
-                                  last.senderId == widget.currentUser.id) ...[
-                                Icon(
-                                  Icons.done_all_rounded,
-                                  size: 15,
-                                  color: last.readAt != null
-                                      ? MineProColors.readBlue
-                                      : p.textSecondary,
-                                ),
-                                const SizedBox(width: 4),
-                              ],
-                              Expanded(
-                                child: Text(
-                                  preview,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                              if (isFriendTyping) ...[
+                                const Text(
+                                  'Sedang mengetik',
                                   style: TextStyle(
-                                    color: thread.unreadCount > 0
-                                        ? p.textPrimary
-                                        : p.textSecondary,
-                                    fontWeight: thread.unreadCount > 0
-                                        ? FontWeight.w500
-                                        : FontWeight.w400,
+                                    color: MineProAvatar.onlineGreen,
+                                    fontWeight: FontWeight.w600,
+                                    fontStyle: FontStyle.italic,
                                     fontSize: 13,
                                   ),
                                 ),
-                              ),
+                                const SizedBox(width: 6),
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 2),
+                                  child: TypingDots(
+                                    color: MineProAvatar.onlineGreen,
+                                    dotSize: 4.5,
+                                    spacing: 3,
+                                  ),
+                                ),
+                                const Spacer(),
+                              ] else ...[
+                                if (last != null &&
+                                    last.senderId == widget.currentUser.id) ...[
+                                  Icon(
+                                    Icons.done_all_rounded,
+                                    size: 15,
+                                    color: last.readAt != null
+                                        ? MineProColors.readBlue
+                                        : p.textSecondary,
+                                  ),
+                                  const SizedBox(width: 4),
+                                ],
+                                Expanded(
+                                  child: Text(
+                                    preview,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: thread.unreadCount > 0
+                                          ? p.textPrimary
+                                          : p.textSecondary,
+                                      fontWeight: thread.unreadCount > 0
+                                          ? FontWeight.w500
+                                          : FontWeight.w400,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                              ],
                               if (thread.unreadCount > 0) ...[
                                 const SizedBox(width: 8),
                                 Container(

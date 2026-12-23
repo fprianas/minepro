@@ -136,12 +136,15 @@ class _MineProLogoPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-/// Reusable worker avatar with subtle amber ring and fallback initials.
+/// Reusable worker avatar with subtle amber ring, optional green online dot, and fallback initials.
 class MineProAvatar extends StatelessWidget {
+  static const Color onlineGreen = Color(0xFF22C55E);
+
   final String fullName;
   final String avatarUrl;
   final double radius;
   final bool showBorder;
+  final bool isOnline;
 
   const MineProAvatar({
     super.key,
@@ -149,6 +152,7 @@ class MineProAvatar extends StatelessWidget {
     this.avatarUrl = '',
     this.radius = 20,
     this.showBorder = false,
+    this.isOnline = false,
   });
 
   @override
@@ -171,11 +175,11 @@ class MineProAvatar extends StatelessWidget {
           ),
         );
 
-    final Widget avatar;
+    final Widget innerAvatar;
     if (spec != null) {
-      avatar = MinerAvatarGraphic(spec: spec, size: radius * 2);
+      innerAvatar = MinerAvatarGraphic(spec: spec, size: radius * 2);
     } else if (avatarUrl.isNotEmpty) {
-      avatar = ClipOval(
+      innerAvatar = ClipOval(
         child: SizedBox.square(
           dimension: radius * 2,
           child: Image.network(
@@ -186,26 +190,52 @@ class MineProAvatar extends StatelessWidget {
         ),
       );
     } else {
-      avatar = initialFallback();
+      innerAvatar = initialFallback();
     }
 
-    if (!showBorder) return avatar;
+    final Widget avatar = showBorder
+        ? Container(
+            padding: const EdgeInsets.all(2),
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                colors: [MineProColors.brandGold, MineProColors.brandRed],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+            ),
+            child: CircleAvatar(
+              radius: radius,
+              backgroundColor: p.surface,
+              child: innerAvatar,
+            ),
+          )
+        : innerAvatar;
 
-    return Container(
-      padding: const EdgeInsets.all(2),
-      decoration: const BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(
-          colors: [MineProColors.brandGold, MineProColors.brandRed],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+    if (!isOnline) return avatar;
+
+    final dotSize = (radius * 0.56).clamp(9.0, 14.0);
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        avatar,
+        Positioned(
+          right: showBorder ? 1 : 0,
+          bottom: showBorder ? 1 : 0,
+          child: Container(
+            width: dotSize,
+            height: dotSize,
+            decoration: BoxDecoration(
+              color: onlineGreen,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: p.surface,
+                width: 2,
+              ),
+            ),
+          ),
         ),
-      ),
-      child: CircleAvatar(
-        radius: radius,
-        backgroundColor: p.surface,
-        child: avatar,
-      ),
+      ],
     );
   }
 }

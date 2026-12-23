@@ -10,6 +10,7 @@ import 'package:minepro_app/services/chat_socket.dart';
 import 'package:minepro_app/services/voice_cache_service.dart';
 import 'package:minepro_app/theme/minepro_theme.dart';
 import 'package:minepro_app/widgets/minepro_logo.dart';
+import 'package:minepro_app/widgets/typing_indicator.dart';
 import 'package:minepro_app/widgets/voice_message_bubble.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
@@ -44,10 +45,16 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   final List<ChatMessageItem> _messages = [];
   StreamSubscription<Map<String, dynamic>>? _wsSub;
   Timer? _recordTimer;
+  Timer? _typingIdleTimer;
+  Timer? _friendTypingClearTimer;
+  DateTime? _lastTypingSentAt;
   DateTime? _recordStartedAt;
   int _recordSeconds = 0;
   bool _isRecording = false;
   bool _hasText = false;
+  bool _sentTypingActive = false;
+  bool _friendTyping = false;
+  bool _friendOnline = false;
   bool _loading = true;
   bool _sending = false;
   String? _error;
@@ -56,15 +63,60 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   void initState() {
     super.initState();
     ChatRoomScreen.activeFriendId = widget.friend.id;
+    _friendOnline = (widget.socket?.isOnline(widget.friend.id) ?? false) ||
+        widget.friend.isOnline;
     _textController.addListener(_onTextChanged);
+    widget.socket?.onlineUserIds.addListener(_onPresenceChanged);
     _loadMessages();
     _wsSub = widget.socket?.events.listen(_handleSocketEvent);
+  }
+
+  void _onPresenceChanged() {
+    final online = widget.socket?.isOnline(widget.friend.id) ?? false;
+    if (online != _friendOnline && mounted) {
+      setState(() {
+        _friendOnline = online;
+        if (!online) {
+          _friendTyping = false;
+          _friendTypingClearTimer?.cancel();
+        }
+      });
+    }
+  }
+
+  void _sendTyping(bool isTyping) {
+    widget.socket?.send({
+      'type': 'typing',
+      'friend_id': widget.friend.id,
+      'is_typing': isTyping,
+    });
+    _sentTypingActive = isTyping;
+    if (isTyping) {
+      _lastTypingSentAt = DateTime.now();
+    }
   }
 
   void _onTextChanged() {
     final nonEmpty = _textController.text.trim().isNotEmpty;
     if (nonEmpty != _hasText && mounted) {
       setState(() => _hasText = nonEmpty);
+    }
+
+    if (nonEmpty) {
+      final now = DateTime.now();
+      final shouldSendStart = !_sentTypingActive ||
+          _lastTypingSentAt == null ||
+          now.difference(_lastTypingSentAt!).inMilliseconds >= 2000;
+      if (shouldSendStart) {
+        _sendTyping(true);
+      }
+      _typingIdleTimer?.cancel();
+      _typingIdleTimer = Timer(const Duration(seconds: 3), () {
+        if (_sentTypingActive) _sendTyping(false);
+      });
+    } else if (_sentTypingActive) {
+      _typingIdleTimer?.cancel();
+      _sendTyping(false);
     }
   }
 
@@ -73,8 +125,14 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     if (ChatRoomScreen.activeFriendId == widget.friend.id) {
       ChatRoomScreen.activeFriendId = null;
     }
+    if (_sentTypingActive) {
+      _sendTyping(false);
+    }
+    _typingIdleTimer?.cancel();
+    _friendTypingClearTimer?.cancel();
     _recordTimer?.cancel();
     _wsSub?.cancel();
+    widget.socket?.onlineUserIds.removeListener(_onPresenceChanged);
     _textController.removeListener(_onTextChanged);
     _textController.dispose();
     _recorder.dispose();
@@ -120,10 +178,29 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
       final alreadyExists = _messages.any((m) => m.id == msg.id);
       if (!alreadyExists && mounted) {
-        setState(() => _messages.insert(0, msg));
+        setState(() {
+          _messages.insert(0, msg);
+          if (msg.senderId == widget.friend.id) {
+            _friendTyping = false;
+            _friendTypingClearTimer?.cancel();
+          }
+        });
       }
       if (msg.senderId == widget.friend.id) {
         widget.api.markChatRead(widget.friend.id);
+      }
+    } else if (type == 'typing' && event['user_id'] == widget.friend.id) {
+      final isTyping = event['is_typing'] == true;
+      _friendTypingClearTimer?.cancel();
+      if (mounted && isTyping != _friendTyping) {
+        setState(() => _friendTyping = isTyping);
+      }
+      if (isTyping) {
+        _friendTypingClearTimer = Timer(const Duration(seconds: 5), () {
+          if (mounted && _friendTyping) {
+            setState(() => _friendTyping = false);
+          }
+        });
       }
     } else if (type == 'messages_read' &&
         event['by_user_id'] == widget.friend.id) {
@@ -145,6 +222,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     final text = _textController.text.trim();
     if (text.isEmpty || _sending) return;
 
+    _typingIdleTimer?.cancel();
+    if (_sentTypingActive) _sendTyping(false);
     _textController.clear();
     setState(() => _sending = true);
     try {
@@ -383,6 +462,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 avatarUrl: friend.avatarUrl,
                 radius: 19,
                 showBorder: friend.isVerified,
+                isOnline: _friendOnline,
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -411,20 +491,53 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                         ],
                       ],
                     ),
-                    Text(
-                      [
-                        if (friend.jobTitle.isNotEmpty) friend.jobTitle,
-                        if (friend.siteLocation.isNotEmpty) friend.siteLocation,
-                        if (friend.jobTitle.isEmpty &&
-                            friend.siteLocation.isEmpty)
-                          '@${friend.username}',
-                      ].join(' · '),
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: p.textSecondary,
+                    if (_friendTyping)
+                      const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Sedang mengetik',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: MineProAvatar.onlineGreen,
+                              fontWeight: FontWeight.w600,
+                              fontStyle: FontStyle.italic,
+                            ),
+                          ),
+                          SizedBox(width: 5),
+                          Padding(
+                            padding: EdgeInsets.only(top: 1),
+                            child: TypingDots(
+                              color: MineProAvatar.onlineGreen,
+                              dotSize: 4,
+                              spacing: 2.5,
+                            ),
+                          ),
+                        ],
+                      )
+                    else
+                      Text(
+                        _friendOnline
+                            ? 'Online'
+                            : [
+                                if (friend.jobTitle.isNotEmpty) friend.jobTitle,
+                                if (friend.siteLocation.isNotEmpty)
+                                  friend.siteLocation,
+                                if (friend.jobTitle.isEmpty &&
+                                    friend.siteLocation.isEmpty)
+                                  '@${friend.username}',
+                              ].join(' · '),
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: _friendOnline
+                              ? MineProAvatar.onlineGreen
+                              : p.textSecondary,
+                          fontWeight: _friendOnline
+                              ? FontWeight.w600
+                              : FontWeight.w400,
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -464,7 +577,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                               ),
                             ),
                           )
-                        : _messages.isEmpty
+                        : _messages.isEmpty && !_friendTyping
                             ? Center(
                                 child: Container(
                                   margin: const EdgeInsets.all(24),
@@ -492,9 +605,15 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                   horizontal: 12,
                                   vertical: 12,
                                 ),
-                                itemCount: _messages.length,
+                                itemCount:
+                                    _messages.length + (_friendTyping ? 1 : 0),
                                 itemBuilder: (_, index) {
-                                  final msg = _messages[index];
+                                  if (_friendTyping && index == 0) {
+                                    return const TypingIndicatorBubble();
+                                  }
+                                  final msgIndex =
+                                      _friendTyping ? index - 1 : index;
+                                  final msg = _messages[msgIndex];
                                   final isMe =
                                       msg.senderId == widget.currentUser.id;
                                   return _WhatsAppBubble(

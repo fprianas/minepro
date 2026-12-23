@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -33,9 +34,88 @@ type ChatHandler struct {
 	fcm *push.FCMClient
 }
 
-// NewChatHandler constructs a ChatHandler.
+// NewChatHandler constructs a ChatHandler and wires online presence & typing events on the Hub.
 func NewChatHandler(db *pgxpool.Pool, cfg *config.Config, hub *chat.Hub, fcm *push.FCMClient) *ChatHandler {
-	return &ChatHandler{db: db, cfg: cfg, hub: hub, fcm: fcm}
+	h := &ChatHandler{db: db, cfg: cfg, hub: hub, fcm: fcm}
+	if hub != nil {
+		hub.SetCallbacks(h.handlePresenceChange, h.handleClientEvent)
+	}
+	return h
+}
+
+type wsClientEvent struct {
+	Type     string `json:"type"`
+	FriendID string `json:"friend_id"`
+	IsTyping bool   `json:"is_typing"`
+}
+
+func (h *ChatHandler) handlePresenceChange(userID uuid.UUID, online bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	friendIDs, err := h.acceptedFriendIDs(ctx, userID)
+	if err != nil || len(friendIDs) == 0 {
+		return
+	}
+	h.hub.SendToUsers(friendIDs, gin.H{
+		"type":      "presence",
+		"user_id":   userID,
+		"is_online": online,
+	})
+}
+
+func (h *ChatHandler) handleClientEvent(userID uuid.UUID, raw []byte) {
+	var evt wsClientEvent
+	if err := json.Unmarshal(raw, &evt); err != nil {
+		return
+	}
+	if evt.Type != "typing" {
+		return
+	}
+	friendID, err := uuid.Parse(strings.TrimSpace(evt.FriendID))
+	if err != nil || friendID == userID {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	accepted, err := h.areAcceptedFriends(ctx, userID, friendID)
+	if err != nil || !accepted {
+		return
+	}
+
+	h.hub.SendToUser(friendID, gin.H{
+		"type":      "typing",
+		"user_id":   userID,
+		"friend_id": friendID,
+		"is_typing": evt.IsTyping,
+	})
+}
+
+func (h *ChatHandler) acceptedFriendIDs(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := h.db.Query(ctx, `
+		SELECT CASE
+			WHEN requester_id = $1 THEN addressee_id
+			ELSE requester_id
+		END AS friend_id
+		FROM friendships
+		WHERE status = 'accepted'
+		  AND (requester_id = $1 OR addressee_id = $1)
+	`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var ids []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err == nil {
+			ids = append(ids, id)
+		}
+	}
+	return ids, rows.Err()
 }
 
 const maxVoiceDurationMs = 125000 // 2 min + small encoder tolerance
@@ -142,6 +222,7 @@ func (h *ChatHandler) ListThreads(c *gin.Context) {
 		}
 		t.Friend.Certifications = nonNilSlice(t.Friend.Certifications)
 		t.Friend.FriendshipStatus = "accepted"
+		t.Friend.IsOnline = h.hub != nil && h.hub.IsOnline(t.Friend.ID)
 		totalUnread += t.UnreadCount
 
 		if lmID != nil && lmSender != nil && lmRecipient != nil && lmCreatedAt != nil {

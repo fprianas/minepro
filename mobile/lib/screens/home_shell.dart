@@ -36,7 +36,7 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _tabIndex = 0;
   int _unreadChatCount = 0;
   int _unreadGroupAlerts = 0;
@@ -165,6 +165,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _chatSocket = ChatSocketService(widget.api)..connect();
     _pushService = PushService(widget.api)
       ..init(
@@ -272,7 +273,19 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _chatSocket.connect();
+      _refreshUnreadCount();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _chatSocket.disconnect();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _wsSub?.cancel();
     _toastController.dispose();
     _refreshSignal.dispose();
@@ -283,7 +296,10 @@ class _HomeShellState extends State<HomeShell> {
 
   Future<void> _refreshUnreadCount() async {
     try {
-      final (_, totalUnread) = await widget.api.fetchChatThreads();
+      final (threads, totalUnread) = await widget.api.fetchChatThreads();
+      _chatSocket.syncOnlineUsers(
+        threads.where((t) => t.friend.isOnline).map((t) => t.friend.id),
+      );
       if (mounted) {
         setState(() => _unreadChatCount = totalUnread);
       }

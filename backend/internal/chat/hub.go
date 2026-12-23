@@ -25,8 +25,10 @@ type Client struct {
 
 // Hub maintains active WebSocket clients grouped by user ID.
 type Hub struct {
-	mu      sync.RWMutex
-	clients map[uuid.UUID]map[*Client]struct{}
+	mu               sync.RWMutex
+	clients          map[uuid.UUID]map[*Client]struct{}
+	onPresenceChange func(userID uuid.UUID, online bool)
+	onClientMessage  func(userID uuid.UUID, raw []byte)
 }
 
 // NewHub constructs an empty WebSocket Hub.
@@ -34,6 +36,24 @@ func NewHub() *Hub {
 	return &Hub{
 		clients: make(map[uuid.UUID]map[*Client]struct{}),
 	}
+}
+
+// SetCallbacks registers hooks for user online/offline transitions and incoming client frames.
+func (h *Hub) SetCallbacks(
+	onPresenceChange func(userID uuid.UUID, online bool),
+	onClientMessage func(userID uuid.UUID, raw []byte),
+) {
+	h.mu.Lock()
+	h.onPresenceChange = onPresenceChange
+	h.onClientMessage = onClientMessage
+	h.mu.Unlock()
+}
+
+// IsOnline reports whether userID currently has at least one active WebSocket connection.
+func (h *Hub) IsOnline(userID uuid.UUID) bool {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return len(h.clients[userID]) > 0
 }
 
 // Register attaches a WebSocket connection for userID and starts its read/write loops.
@@ -46,11 +66,17 @@ func (h *Hub) Register(userID uuid.UUID, conn *websocket.Conn) {
 	}
 
 	h.mu.Lock()
+	wasOffline := len(h.clients[userID]) == 0
 	if h.clients[userID] == nil {
 		h.clients[userID] = make(map[*Client]struct{})
 	}
 	h.clients[userID][client] = struct{}{}
+	cb := h.onPresenceChange
 	h.mu.Unlock()
+
+	if wasOffline && cb != nil {
+		go cb(userID, true)
+	}
 
 	go client.writePump()
 	go client.readPump()
@@ -58,18 +84,25 @@ func (h *Hub) Register(userID uuid.UUID, conn *websocket.Conn) {
 
 func (h *Hub) unregister(client *Client) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
-
 	conns, ok := h.clients[client.userID]
 	if !ok {
+		h.mu.Unlock()
 		return
 	}
 	if _, exists := conns[client]; exists {
 		delete(conns, client)
 		close(client.send)
 	}
+	wentOffline := false
 	if len(conns) == 0 {
 		delete(h.clients, client.userID)
+		wentOffline = true
+	}
+	cb := h.onPresenceChange
+	h.mu.Unlock()
+
+	if wentOffline && cb != nil {
+		go cb(client.userID, false)
 	}
 }
 
@@ -160,8 +193,17 @@ func (c *Client) readPump() {
 	})
 
 	for {
-		if _, _, err := c.conn.ReadMessage(); err != nil {
+		msgType, raw, err := c.conn.ReadMessage()
+		if err != nil {
 			break
+		}
+		if msgType == websocket.TextMessage && len(raw) > 0 {
+			c.hub.mu.RLock()
+			cb := c.hub.onClientMessage
+			c.hub.mu.RUnlock()
+			if cb != nil {
+				cb(c.userID, raw)
+			}
 		}
 	}
 }

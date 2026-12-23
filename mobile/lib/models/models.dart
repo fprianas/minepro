@@ -17,6 +17,7 @@ class UserProfile {
   final int friendsCount;
   final int postsCount;
   final bool isFollowing;
+  final bool isOnline;
   final String friendshipStatus; // none, pending_sent, pending_received, accepted
 
   const UserProfile({
@@ -38,6 +39,7 @@ class UserProfile {
     this.friendsCount = 0,
     this.postsCount = 0,
     this.isFollowing = false,
+    this.isOnline = false,
     this.friendshipStatus = 'none',
   });
 
@@ -55,6 +57,7 @@ class UserProfile {
     int? friendsCount,
     int? postsCount,
     bool? isFollowing,
+    bool? isOnline,
     String? friendshipStatus,
   }) {
     return UserProfile(
@@ -76,6 +79,7 @@ class UserProfile {
       friendsCount: friendsCount ?? this.friendsCount,
       postsCount: postsCount ?? this.postsCount,
       isFollowing: isFollowing ?? this.isFollowing,
+      isOnline: isOnline ?? this.isOnline,
       friendshipStatus: friendshipStatus ?? this.friendshipStatus,
     );
   }
@@ -102,6 +106,7 @@ class UserProfile {
       friendsCount: (json['friends_count'] as num?)?.toInt() ?? 0,
       postsCount: (json['posts_count'] as num?)?.toInt() ?? 0,
       isFollowing: json['is_following'] == true,
+      isOnline: json['is_online'] == true,
       friendshipStatus: (json['friendship_status'] ?? 'none').toString(),
     );
   }
