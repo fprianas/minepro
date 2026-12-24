@@ -10,17 +10,29 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// StartVoiceRetentionWorker periodically removes expired voice message files from S3/RustFS
-// while keeping the chat_messages row intact so clients know the audio expired on the server
-// (already-downloaded local copies on user devices remain playable).
-func StartVoiceRetentionWorker(ctx context.Context, db *pgxpool.Pool, store storage.ObjectStorage, retentionDays int) {
-	if retentionDays <= 0 {
-		log.Println("voice retention worker disabled (VOICE_RETENTION_DAYS <= 0)")
+// StartChatMediaRetentionWorker periodically removes expired voice messages and chat images
+// from S3/RustFS while keeping chat_messages rows intact so clients know media expired on the
+// server (already-downloaded local copies on user devices remain viewable/playable).
+// Feed posts, avatars, and group attachments live under uploads/ and are never touched.
+func StartChatMediaRetentionWorker(
+	ctx context.Context,
+	db *pgxpool.Pool,
+	store storage.ObjectStorage,
+	voiceRetentionDays int,
+	imageRetentionDays int,
+) {
+	if voiceRetentionDays <= 0 && imageRetentionDays <= 0 {
+		log.Println("chat media retention worker disabled (VOICE_RETENTION_DAYS and CHAT_IMAGE_RETENTION_DAYS <= 0)")
 		return
 	}
 
-	log.Printf("voice retention worker enabled (%d days)", retentionDays)
-	cleanupExpiredVoiceMessages(ctx, db, store, retentionDays)
+	log.Printf("chat media retention worker enabled (voice: %d days, chat images: %d days)", voiceRetentionDays, imageRetentionDays)
+	if voiceRetentionDays > 0 {
+		cleanupExpiredChatMedia(ctx, db, store, "audio", "voice/", voiceRetentionDays)
+	}
+	if imageRetentionDays > 0 {
+		cleanupExpiredChatMedia(ctx, db, store, "image", "chat_images/", imageRetentionDays)
+	}
 
 	ticker := time.NewTicker(1 * time.Hour)
 	defer ticker.Stop()
@@ -30,15 +42,27 @@ func StartVoiceRetentionWorker(ctx context.Context, db *pgxpool.Pool, store stor
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			cleanupExpiredVoiceMessages(ctx, db, store, retentionDays)
+			if voiceRetentionDays > 0 {
+				cleanupExpiredChatMedia(ctx, db, store, "audio", "voice/", voiceRetentionDays)
+			}
+			if imageRetentionDays > 0 {
+				cleanupExpiredChatMedia(ctx, db, store, "image", "chat_images/", imageRetentionDays)
+			}
 		}
 	}
 }
 
-func cleanupExpiredVoiceMessages(ctx context.Context, db *pgxpool.Pool, store storage.ObjectStorage, retentionDays int) {
+func cleanupExpiredChatMedia(
+	ctx context.Context,
+	db *pgxpool.Pool,
+	store storage.ObjectStorage,
+	mediaType string,
+	allowedPrefix string,
+	retentionDays int,
+) {
 	cutoff := time.Now().UTC().Add(-time.Duration(retentionDays) * 24 * time.Hour)
 
-	type expiredVoice struct {
+	type expiredItem struct {
 		ID        uuid.UUID
 		ObjectKey string
 	}
@@ -47,23 +71,23 @@ func cleanupExpiredVoiceMessages(ctx context.Context, db *pgxpool.Pool, store st
 		rows, err := db.Query(ctx, `
 			SELECT id, media_object_key
 			FROM chat_messages
-			WHERE media_type = 'audio'
+			WHERE media_type = $1
 			  AND media_expired_at IS NULL
-			  AND media_object_key <> ''
-			  AND created_at < $1
+			  AND media_object_key LIKE $2
+			  AND created_at < $3
 			ORDER BY created_at ASC
 			LIMIT 100
-		`, cutoff)
+		`, mediaType, allowedPrefix+"%", cutoff)
 		if err != nil {
 			if ctx.Err() == nil {
-				log.Printf("voice retention query error: %v", err)
+				log.Printf("chat media retention (%s) query error: %v", mediaType, err)
 			}
 			return
 		}
 
-		items := make([]expiredVoice, 0)
+		items := make([]expiredItem, 0)
 		for rows.Next() {
-			var it expiredVoice
+			var it expiredItem
 			if err := rows.Scan(&it.ID, &it.ObjectKey); err == nil {
 				items = append(items, it)
 			}
@@ -80,7 +104,7 @@ func cleanupExpiredVoiceMessages(ctx context.Context, db *pgxpool.Pool, store st
 				return
 			}
 			if err := store.Delete(ctx, it.ObjectKey); err != nil {
-				log.Printf("voice retention delete %s failed: %v", it.ObjectKey, err)
+				log.Printf("chat media retention delete %s failed: %v", it.ObjectKey, err)
 				continue
 			}
 			if _, err := db.Exec(ctx, `
@@ -90,14 +114,14 @@ func cleanupExpiredVoiceMessages(ctx context.Context, db *pgxpool.Pool, store st
 				    media_expired_at = NOW()
 				WHERE id = $1
 			`, it.ID); err != nil {
-				log.Printf("voice retention update row %s failed: %v", it.ID, err)
+				log.Printf("chat media retention update row %s failed: %v", it.ID, err)
 				continue
 			}
 			deleted++
 		}
 
 		if deleted > 0 {
-			log.Printf("voice retention cleaned up %d expired voice file(s)", deleted)
+			log.Printf("chat media retention cleaned up %d expired %s file(s)", deleted, mediaType)
 		}
 		if len(items) < 100 || deleted == 0 {
 			return

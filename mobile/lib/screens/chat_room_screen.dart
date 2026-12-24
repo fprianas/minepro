@@ -6,9 +6,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:minepro_app/models/models.dart';
 import 'package:minepro_app/screens/profile_screen.dart';
 import 'package:minepro_app/services/api_client.dart';
+import 'package:minepro_app/services/chat_image_cache_service.dart';
 import 'package:minepro_app/services/chat_socket.dart';
 import 'package:minepro_app/services/voice_cache_service.dart';
 import 'package:minepro_app/theme/minepro_theme.dart';
+import 'package:minepro_app/widgets/chat_image_bubble.dart';
 import 'package:minepro_app/widgets/minepro_logo.dart';
 import 'package:minepro_app/widgets/typing_indicator.dart';
 import 'package:minepro_app/widgets/voice_message_bubble.dart';
@@ -249,19 +251,28 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     if (_sending) return;
     final picked = await _picker.pickImage(
       source: ImageSource.gallery,
-      maxWidth: 1600,
-      imageQuality: 85,
+      maxWidth: 1280,
+      imageQuality: 75,
     );
     if (picked == null) return;
 
     setState(() => _sending = true);
     try {
-      final url = await widget.api.uploadMedia(picked);
+      final uploaded = await widget.api.uploadMediaWithMeta(
+        picked,
+        scope: 'chat',
+      );
       final sent = await widget.api.sendChatMessage(
         widget.friend.id,
         body: _textController.text.trim(),
-        mediaUrl: url,
+        mediaUrl: uploaded.url,
+        mediaType: 'image',
+        mediaObjectKey: uploaded.objectKey,
       );
+      // Persist locally so the sender views immediately without re-downloading.
+      try {
+        await ChatImageCacheService.instance.saveLocalImage(sent.id, picked.path);
+      } catch (_) {}
       _textController.clear();
       if (!mounted) return;
       if (!_messages.any((m) => m.id == sent.id)) {
@@ -832,25 +843,10 @@ class _WhatsAppBubble extends StatelessWidget {
                   isMe: isMe,
                 ),
                 if (message.body.isNotEmpty) const SizedBox(height: 6),
-              ] else if (message.mediaUrl.isNotEmpty) ...[
-                GestureDetector(
-                  onTap: () => showDialog<void>(
-                    context: context,
-                    builder: (ctx) => Dialog(
-                      backgroundColor: Colors.black,
-                      child: InteractiveViewer(
-                        child: Image.network(message.mediaUrl),
-                      ),
-                    ),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: Image.network(
-                      message.mediaUrl,
-                      width: 220,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
+              ] else if (message.isImage) ...[
+                ChatImageBubble(
+                  message: message,
+                  isMe: isMe,
                 ),
                 if (message.body.isNotEmpty) const SizedBox(height: 6),
               ],

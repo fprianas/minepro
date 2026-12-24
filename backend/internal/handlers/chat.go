@@ -382,6 +382,10 @@ func (h *ChatHandler) SendMessage(c *gin.Context) {
 			if strings.HasPrefix(req.MediaObjectKey, "voice/") && !strings.Contains(req.MediaObjectKey, "..") {
 				mediaObjectKey = req.MediaObjectKey
 			}
+		} else if req.MediaType == "image" {
+			if strings.HasPrefix(req.MediaObjectKey, "chat_images/") && !strings.Contains(req.MediaObjectKey, "..") {
+				mediaObjectKey = req.MediaObjectKey
+			}
 		}
 	} else {
 		req.MediaType = ""

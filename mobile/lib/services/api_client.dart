@@ -411,14 +411,18 @@ class ApiClient {
   }
 
   Future<({String url, String objectKey, String mediaType})> uploadMediaWithMeta(
-    XFile file,
-  ) async {
+    XFile file, {
+    String scope = '',
+  }) async {
     final request = http.MultipartRequest(
       'POST',
       Uri.parse('${ApiConfig.baseUrl}/media/upload'),
     );
     if (_token != null && _token!.isNotEmpty) {
       request.headers[HttpHeaders.authorizationHeader] = 'Bearer $_token';
+    }
+    if (scope.isNotEmpty) {
+      request.fields['scope'] = scope;
     }
     final bytes = await file.readAsBytes();
     request.files.add(

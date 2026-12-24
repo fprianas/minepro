@@ -26,6 +26,7 @@ type Config struct {
 	MaxUploadMB             int64
 	MaxVoiceUploadMB        int64
 	VoiceRetentionDays      int
+	ChatImageRetentionDays  int
 	BrevoAPIKey             string
 	EmailFromAddress        string
 	EmailFromName           string
@@ -53,6 +54,7 @@ func Load() (*Config, error) {
 		MaxUploadMB:             int64(getEnvInt("MAX_UPLOAD_MB", 10)),
 		MaxVoiceUploadMB:        int64(getEnvInt("MAX_VOICE_UPLOAD_MB", 2)),
 		VoiceRetentionDays:      getEnvInt("VOICE_RETENTION_DAYS", 30),
+		ChatImageRetentionDays:  getEnvInt("CHAT_IMAGE_RETENTION_DAYS", 30),
 		BrevoAPIKey:             getEnv("BREVO_API_KEY", ""),
 		EmailFromAddress:        getEnv("EMAIL_FROM_ADDRESS", "noreply@minepro.cloud"),
 		EmailFromName:           getEnv("EMAIL_FROM_NAME", "Mine Pro"),

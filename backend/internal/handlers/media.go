@@ -60,8 +60,12 @@ func (h *MediaHandler) Upload(c *gin.Context) {
 	}
 
 	ext := strings.ToLower(filepath.Ext(fileHeader.Filename))
+	scope := strings.ToLower(strings.TrimSpace(c.DefaultPostForm("scope", c.Query("scope"))))
 	mediaType := "image"
 	prefix := "uploads"
+	if scope == "chat" {
+		prefix = "chat_images"
+	}
 	contentType, ok := allowedImageExts[ext]
 	maxBytes := maxImageBytes
 	maxMB := h.cfg.MaxUploadMB

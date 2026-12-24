@@ -51,5 +51,20 @@ void main() {
     expect(legacyImage.isAudio, isFalse);
     expect(legacyImage.isImage, isTrue);
     expect(legacyImage.previewText, '📷 Foto');
+
+    final expiredImage = ChatMessageItem.fromJson({
+      'id': 'msg-4',
+      'sender_id': 'u1',
+      'recipient_id': 'u2',
+      'body': '',
+      'media_url': '',
+      'media_type': 'image',
+      'media_expired_at': '2027-01-23T15:00:00Z',
+      'created_at': '2026-12-23T15:00:00Z',
+    });
+
+    expect(expiredImage.isImage, isTrue);
+    expect(expiredImage.isMediaExpired, isTrue);
+    expect(expiredImage.previewText, '📷 Foto');
   });
 }

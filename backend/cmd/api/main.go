@@ -88,7 +88,7 @@ func main() {
 
 	chatHub := chat.NewHub()
 	go handlers.StartGroupTaskMonitor(ctx, dbPool, fcmClient, chatHub)
-	go handlers.StartVoiceRetentionWorker(ctx, dbPool, minioStore, cfg.VoiceRetentionDays)
+	go handlers.StartChatMediaRetentionWorker(ctx, dbPool, minioStore, cfg.VoiceRetentionDays, cfg.ChatImageRetentionDays)
 
 	router := server.NewRouter(cfg, dbPool, rdb, minioStore, brevoMailer, chatHub, fcmClient)
 	srv := &http.Server{
